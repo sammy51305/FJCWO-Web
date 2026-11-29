@@ -1,0 +1,23 @@
+{% comment %}
+團員版「這場誰會來」：依樂器列出會來的人（已簽到的打勾），請假／缺席只給人數、不列名字。
+需要 context：expected（roll_call.build_expected 的結果）。首頁與排練詳情頁共用。
+{% endcomment %}
+<p class="mb-2">
+  預計 <strong class="fs-5">{{ expected.coming }}</strong> 人
+  {% if expected.away %}<span class="text-muted small ms-2">請假／缺席 {{ expected.away }} 人</span>{% endif %}
+</p>
+<ul class="list-unstyled mb-0">
+  {% for row in expected.rows %}
+  <li class="py-1 border-top">
+    <span class="fw-semibold">{{ row.instrument }}</span>
+    <span class="badge text-bg-light border ms-1">{{ row.members|length }}</span>
+    {% if row.away %}<span class="text-muted small ms-1">（另 {{ row.away }} 人請假／缺席）</span>{% endif %}
+    {% if row.members %}
+    <div class="small">
+      {% for m in row.members %}<span class="me-2 text-nowrap">{{ m.name }}{% if m.roll_status == 'present' %}<i class="bi bi-check-circle-fill text-success ms-1" title="人到了"></i>{% endif %}</span>{% endfor %}
+    </div>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+<p class="text-muted small mt-2 mb-0"><i class="bi bi-check-circle-fill text-success"></i> 人到了（簽到過）；沒打勾的是還沒簽到、也沒有請假的人。</p>

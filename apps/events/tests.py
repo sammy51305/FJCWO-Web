@@ -2257,3 +2257,54 @@ class RehearsalRollCallTest(TestCase):
         r = self.client.get(reverse('events:rehearsal_roll_call', args=[self.rehearsal.pk]))
         self.assertContains(r, 'value="cat:woodwind"')
         self.assertContains(r, 'data-view="list"')
+
+    def test_expected_lists_only_coming_members(self):
+        """團員版「誰會來」：只列已簽到與還沒簽到的人；請假（含待審）與缺席只算人數"""
+        from apps.events.roll_call import build_expected
+
+        present = self._member('ex_present', self.flute)
+        approved = self._member('ex_approved', self.flute)
+        pending = self._member('ex_pending', self.horn)
+        absent = self._member('ex_absent', self.horn)
+        RehearsalAttendance.objects.create(
+            rehearsal=self.rehearsal, member=present, status=RehearsalAttendance.Status.PRESENT)
+        RehearsalAttendance.objects.create(
+            rehearsal=self.rehearsal, member=approved, status=RehearsalAttendance.Status.LEAVE)
+        LeaveRequest.objects.create(member=pending, rehearsal=self.rehearsal, reason='加班')
+        RehearsalAttendance.objects.create(
+            rehearsal=self.rehearsal, member=absent, status=RehearsalAttendance.Status.ABSENT)
+        ex = build_expected(self.rehearsal)
+        rows = {r['instrument']: r for r in ex['rows']}
+        self.assertEqual({m.pk for m in rows['點名長笛']['members']}, {present.pk, self.member.pk})
+        self.assertEqual(rows['點名長笛']['away'], 1)
+        self.assertEqual([m.pk for m in rows['點名法國號']['members']], [self.officer.pk])
+        self.assertEqual(rows['點名法國號']['away'], 2)
+        self.assertEqual((ex['coming'], ex['away']), (3, 3))
+
+    def test_member_home_and_detail_show_expected_without_leave_names(self):
+        """團員首頁與排練詳情顯示「誰會來」：看得到會來的人，看不到請假者名字與原因"""
+        leaver = self._member('ex_leaver_name', self.flute)
+        LeaveRequest.objects.create(member=leaver, rehearsal=self.rehearsal, reason='秘密原因')
+        self.client.force_login(self.member)
+        detail = reverse('events:rehearsal_detail', args=[self.rehearsal.pk])
+        for url in (reverse('public:index'), detail):
+            r = self.client.get(url)
+            self.assertContains(r, '誰會來')
+            self.assertContains(r, '點名幹部')
+            self.assertContains(r, '請假／缺席 1 人')
+            self.assertNotContains(r, 'ex_leaver_name')
+            self.assertNotContains(r, '秘密原因')
+
+    def test_expected_hidden_for_officer_guest_and_past(self):
+        """幹部看完整點名表不看這份；訪客看不到；已過的排練不顯示"""
+        detail = reverse('events:rehearsal_detail', args=[self.rehearsal.pk])
+        self.client.force_login(self.officer)
+        self.assertNotIn('這場誰會來', self.client.get(detail).content.decode())
+        guest = self._member('ex_guest')
+        guest.role = User.Role.GUEST
+        guest.save()
+        self.client.force_login(guest)
+        self.assertNotIn('這場誰會來', self.client.get(detail).content.decode())
+        self.client.force_login(self.member)
+        r = self.client.get(reverse('events:rehearsal_detail', args=[self.past.pk]))
+        self.assertNotIn('這場誰會來', r.content.decode())
