@@ -2,7 +2,7 @@
 
 本文件說明如何執行測試、目前的測試覆蓋範圍，以及新增測試的慣例。
 
-> 最後更新：2026-11-30（共 727 個測試；團員首頁與排練詳情顯示「這場誰會來」`RehearsalRollCallTest`）；2026-11-29（共 724 個測試；CSRF 驗證失敗改為友善處理、登入頁不快取 `CsrfFailureTest`；登入頁「忘記密碼」寄重設連結 `ForgotPasswordTest`；單場排練點名表、簽到後不再顯示「我要簽到」`RehearsalRollCallTest`）；2026-11-22（登入失敗 5 次鎖 15 分鐘 `LoginThrottleTest`、登入頁顯示錯誤訊息）；2026-11-20（共 695 個測試；幹部代登記團費可選現金／轉帳、記末五碼 `FeeEditTest`）；2026-11-20（共 689 個測試；入團申請擋下已有帳號的 Email、比對不分大小寫 `RegistrationTest`）；2026-11-20（共 686 個測試；團費登記可選一般／學生團費 `FeeEditTierTest`、後台改團費同步收入與補登指令 `FeeIncomeBackfillTest`）；2026-11-20（共 675 個測試；公告內容改用 Quill 格式化文字、HTML 白名單過濾 `AnnouncementRichTextTest`）；2026-11-19（共 666 個測試；關於百韻「人物介紹」排版與公開照片路徑 `AboutProfileSectionTest`）；2026-11-18（收支分類補上試算表預算項目、匯入改依分類名稱對照；幹部重設團員臨時密碼 `MemberResetPasswordTest`）；2026-11-16（登入閒置 8 小時逾時 `SessionTimeoutTest`）；2026-11-13（入團申請審核列表改依狀態排序（待審核→已核准→已拒絕）；新增「我的簽到記錄」頁 `PracticeMenuTest`；收款 QR Code 換圖刪舊檔、/media/ 需登入 `PaymentConfigTest`）；2026-11-12（團員撤銷請假、我的請假頁直接列近期排練 `LeaveCancelAndEntryTest`；帳號密碼信附登入網址 `TempPasswordEmailTest`）；2026-11-10（新增 Google 帳號登入與綁定 `GoogleLoginTest`、`<td>` 不可加 d-flex 的模板檢查）；2026-11-08（收支分類改為資料表，試算表匯入補場地、演出、幹部借款、先墊付）
+> 最後更新：2026-11-30（共 729 個測試；團費收繳狀況可搜尋姓名、依樂器與狀態篩選 `MembershipFeeReportTest`）；2026-11-30（共 727 個測試；團員首頁與排練詳情顯示「這場誰會來」`RehearsalRollCallTest`）；2026-11-29（共 724 個測試；CSRF 驗證失敗改為友善處理、登入頁不快取 `CsrfFailureTest`；登入頁「忘記密碼」寄重設連結 `ForgotPasswordTest`；單場排練點名表、簽到後不再顯示「我要簽到」`RehearsalRollCallTest`）；2026-11-22（登入失敗 5 次鎖 15 分鐘 `LoginThrottleTest`、登入頁顯示錯誤訊息）；2026-11-20（共 695 個測試；幹部代登記團費可選現金／轉帳、記末五碼 `FeeEditTest`）；2026-11-20（共 689 個測試；入團申請擋下已有帳號的 Email、比對不分大小寫 `RegistrationTest`）；2026-11-20（共 686 個測試；團費登記可選一般／學生團費 `FeeEditTierTest`、後台改團費同步收入與補登指令 `FeeIncomeBackfillTest`）；2026-11-20（共 675 個測試；公告內容改用 Quill 格式化文字、HTML 白名單過濾 `AnnouncementRichTextTest`）；2026-11-19（共 666 個測試；關於百韻「人物介紹」排版與公開照片路徑 `AboutProfileSectionTest`）；2026-11-18（收支分類補上試算表預算項目、匯入改依分類名稱對照；幹部重設團員臨時密碼 `MemberResetPasswordTest`）；2026-11-16（登入閒置 8 小時逾時 `SessionTimeoutTest`）；2026-11-13（入團申請審核列表改依狀態排序（待審核→已核准→已拒絕）；新增「我的簽到記錄」頁 `PracticeMenuTest`；收款 QR Code 換圖刪舊檔、/media/ 需登入 `PaymentConfigTest`）；2026-11-12（團員撤銷請假、我的請假頁直接列近期排練 `LeaveCancelAndEntryTest`；帳號密碼信附登入網址 `TempPasswordEmailTest`）；2026-11-10（新增 Google 帳號登入與綁定 `GoogleLoginTest`、`<td>` 不可加 d-flex 的模板檢查）；2026-11-08（收支分類改為資料表，試算表匯入補場地、演出、幹部借款、先墊付）
 
 ---
 
@@ -90,7 +90,7 @@ python manage.py test --noinput
 
 ## 目前測試總覽
 
-共 **727 個測試**，分布在 8 個 app。
+共 **729 個測試**，分布在 8 個 app。
 
 > 2026-11-29 排練點名表、忘記密碼、CSRF 友善處理三者合併後：以 **SQLite 暫時設定**跑全站 724 個全數通過；尚待在 PostgreSQL 上跑一次全站確認。
 
@@ -176,11 +176,11 @@ python manage.py test --noinput
 |-------|---------|
 | `BorrowStatusReportTest` | 存取控制、空狀態訊息、借出中財產顯示、已還財產不顯示、逾期標記（overdue flag）、未到期不標記、overdue_count 正確計算 |
 
-### `apps/finance/tests.py`（115 個）
+### `apps/finance/tests.py`（117 個）
 
 | Class | 測試內容 |
 |-------|---------|
-| `MembershipFeeReportTest` | 存取控制、無期別時提示新增期別、預設最新期別、GET（期別 pk）切換、已繳/待確認/未繳/作廢(視為無紀錄)/無紀錄分類計數、rows 涵蓋活躍非 admin 團員、槍手排除 |
+| `MembershipFeeReportTest` | 存取控制、無期別時提示新增期別、預設最新期別、GET（期別 pk）切換、已繳/待確認/未繳/作廢(視為無紀錄)/無紀錄分類計數、rows 涵蓋活躍非 admin 團員、槍手排除；有期別時顯示姓名搜尋、樂器下拉（只列有人的樂器、未設定樂器放最後）與狀態開關，每列帶篩選用資料，無期別時不顯示篩選列（篩選本身是前端 JS，見下方未覆蓋表） |
 | `StudentFeeTest` | 學生團費：`amount_for` 學生取學生團費、非學生取一般金額、期別沒訂學生團費時學生繳一般金額；期別表單學生團費選填（留空存 None、0 被擋）；幹部登記、團員申報、幹部確認三處金額快照都取 1,000（收支明細收入同步）；「我的團費」與申報頁顯示學生應繳金額；繳納狀況表頭列學生團費並標示學生 |
 | `FeeEditTierTest` | 登記／編輯團費選一般或學生團費：沒註記學生也能選 1,000（收入同步）、有註記學生也能選 4,500、改選級距收入金額跟著更新不重複、期別沒設學生團費選學生被擋、預設級距依學生註記或既有紀錄金額 |
 | `FeeIncomeBackfillTest` | 團費收入漏帳：後台存成已繳產生收入／改回未繳移除、後台單筆或批次刪除連帶刪收入；`sync_fee_income` 預設只列出不寫入、`--apply` 補登（金額、日期＝繳費日、團費分類、建立者）且重跑不重複、修正金額不一致、未繳／待確認不補、`--apply` 缺 `--operator` 或非幹部被拒 |
@@ -355,6 +355,7 @@ def test_invalid_state_raises(self):
 |-----|------|------|
 | `public` | `about_manage` | 關於百韻管理列表頁（新增／編輯／刪除已由 `AboutProfileSectionTest` 覆蓋）|
 | `events` | 排練點名表的狀態／樂器篩選、名單檢視排序（前端 JS） | Django 測試碰不到瀏覽器 JS；2026-11-29 在 SQLite 預覽環境以瀏覽器手動驗證：勾掉出席與未簽到只剩有請假／缺席的樂器列、篩選銅管、依狀態排序、重新整理後設定保留、手機寬度無橫向捲動 |
+| `finance` | 團費收繳狀況的姓名搜尋、樂器與狀態篩選（前端 JS） | Django 測試碰不到瀏覽器 JS；2026-11-30 在 SQLite 預覽環境以瀏覽器手動驗證：搜尋「長笛」只剩長笛兩人、關掉已繳費、再選豎笛只剩豎笛未繳／待確認／無紀錄、查無結果顯示提示、重新整理後設定保留、清除篩選恢復全部、手機寬度無橫向捲動 |
 | `events` | 演出樂譜資料夾設定頁「批次貼上」的名稱→族群自動配對（前端 JS） | Django 測試碰不到瀏覽器 JS；2026-10-22 以 node 對 13 個族群名稱＋「總譜」手動驗證過配對（含「上低音號」不被「低音號」搶走）；後端不信任前端、只驗收最後送出的欄位 |
 | `scores` | 樂譜庫存／演出樂譜資料夾在真實瀏覽器的版面 | 無瀏覽器自動化測試；雲端環境連不到 CDN、Bootstrap 沒載入，只能看結構 |
 | `accounts` | Google 登入與 Google 的實際往返（`_exchange_code` 打 token endpoint） | 測試一律 mock 掉；需在正式站設好 OAuth 用戶端後人工登入一次驗證（步驟見 DEPLOY-WINDOWS 10-b 第 5 點）|
