@@ -1,6 +1,6 @@
 ﻿# FJCWO 正式站一鍵更新（Windows 主機用，見 _notes/DEPLOY-WINDOWS.md 第 12 節）
 #
-# 用「系統管理員 PowerShell」執行（重啟服務需要管理員權限）：
+# 用「系統管理員 PowerShell」執行（或先用 scripts\setup-remote.ps1 授權過的帳號，不用管理員）：
 #     powershell -ExecutionPolicy Bypass -File C:\FJCWO-Web\scripts\update.ps1
 #
 # 依序：先備份 → git pull（只快轉）→ 安裝套件 → migrate → collectstatic → 重啟服務 → 確認網站有回應。
@@ -22,9 +22,22 @@ function Step($name, [scriptblock]$block) {
     if ($LASTEXITCODE -ne 0) { throw "$name 失敗（exit $LASTEXITCODE），已停止，網站維持原狀。" }
 }
 
-$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
-    [Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $admin) { throw '請用「以系統管理員身分執行」的 PowerShell 跑這支腳本。' }
+# 重啟服務需要權限：系統管理員，或用 scripts\setup-remote.ps1 授權過「只能重啟這個服務」的帳號。
+# 先檢查，免得前面都跑完了才在最後一步失敗。
+$me = [Security.Principal.WindowsIdentity]::GetCurrent()
+$admin = ([Security.Principal.WindowsPrincipal]$me).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$granted = $false
+if (-not $admin) {
+    $sddl = (sc.exe sdshow $Service | Where-Object { $_ -match '\S' }) -join ''
+    $m = [regex]::Match($sddl, '\(A;;([A-Z]+);;;' + [regex]::Escape($me.User.Value) + '\)')
+    if ($m.Success) {
+        $rights = [regex]::Matches($m.Groups[1].Value, '..') | ForEach-Object { $_.Value }
+        $granted = ($rights -contains 'RP') -and ($rights -contains 'WP')
+    }
+}
+if (-not ($admin -or $granted)) {
+    throw '沒有重啟服務的權限：請用「以系統管理員身分執行」的 PowerShell，或先用管理員跑一次 scripts\setup-remote.ps1。'
+}
 
 Set-Location $Base
 $before = git rev-parse --short HEAD
