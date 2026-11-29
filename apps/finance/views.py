@@ -64,10 +64,19 @@ def membership_fee_report(request):
                 unpaid_count += 1
             rows.append({'member': member, 'fee': fee, 'status': status})
 
+    # 樂器篩選下拉：依表格順序（木管 → 銅管…）列出有人的樂器，沒設樂器的歸「未設定樂器」
+    # （空值排序 SQLite 在前、PostgreSQL 在後，所以「未設定樂器」另外固定放最後）
+    instruments = list(dict.fromkeys(
+        r['member'].instrument.name for r in rows if r['member'].instrument
+    ))
+    if any(r['member'].instrument is None for r in rows):
+        instruments.append('未設定樂器')
+
     return render(request, 'finance/membership_fee_report.html', {
         'periods': periods,
         'selected_period': selected_period,
         'rows': rows,
+        'instruments': instruments,
         'paid_count': paid_count,
         'reported_count': reported_count,
         'unpaid_count': unpaid_count,

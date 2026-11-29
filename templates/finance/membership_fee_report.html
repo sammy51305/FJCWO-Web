@@ -48,29 +48,50 @@
 {% if selected_period %}
 <p class="text-muted d-print-block mb-3">期別：{{ selected_period }}・團費 {{ selected_period.amount|floatformat:"0" }} 元{% if selected_period.student_amount %}・學生 {{ selected_period.student_amount|floatformat:"0" }} 元{% endif %}</p>
 
-{# ── 摘要徽章 ─────────────────────────────────── #}
-<div class="d-flex flex-wrap gap-3 mb-4">
-  <div class="card text-center px-4 py-2 border-success">
+{% comment %}
+摘要數字兼篩選開關：點一下隱藏／顯示該狀態（瀏覽器端，不重新載入），搭配下方姓名搜尋與樂器下拉。
+列印時只印目前篩選後看得到的列。
+{% endcomment %}
+<div class="d-flex flex-wrap gap-3 mb-3">
+  <button type="button" class="card text-center px-4 py-2 border-success fee-status" data-status="paid" aria-pressed="true">
     <div class="fs-4 fw-bold text-success">{{ paid_count }}</div>
     <div class="text-muted small">已繳費</div>
-  </div>
+  </button>
   {% if reported_count %}
-  <div class="card text-center px-4 py-2 border-warning">
+  <button type="button" class="card text-center px-4 py-2 border-warning fee-status" data-status="reported" aria-pressed="true">
     <div class="fs-4 fw-bold text-warning">{{ reported_count }}</div>
     <div class="text-muted small">待確認</div>
-  </div>
+  </button>
   {% endif %}
-  <div class="card text-center px-4 py-2 border-danger">
+  <button type="button" class="card text-center px-4 py-2 border-danger fee-status" data-status="unpaid" aria-pressed="true">
     <div class="fs-4 fw-bold text-danger">{{ unpaid_count }}</div>
     <div class="text-muted small">未繳費</div>
-  </div>
+  </button>
   {% if no_record_count %}
-  <div class="card text-center px-4 py-2">
+  <button type="button" class="card text-center px-4 py-2 fee-status" data-status="no_record" aria-pressed="true">
     <div class="fs-4 fw-bold text-secondary">{{ no_record_count }}</div>
     <div class="text-muted small">無紀錄</div>
-  </div>
+  </button>
   {% endif %}
 </div>
+
+{% if rows %}
+<div class="row g-2 align-items-center mb-3 d-print-none">
+  <div class="col-12 col-sm-5 col-lg-4">
+    <input type="search" id="fee-search" class="form-control" placeholder="搜尋姓名" autocomplete="off" aria-label="搜尋姓名">
+  </div>
+  <div class="col-8 col-sm-4 col-lg-3">
+    <select id="fee-instrument" class="form-select" aria-label="樂器">
+      <option value="">全部樂器</option>
+      {% for name in instruments %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-4 col-sm-3 col-lg-auto">
+    <button type="button" id="fee-reset" class="btn btn-outline-secondary w-100">清除篩選</button>
+  </div>
+  <div class="col-12 text-muted small">顯示 <span id="fee-shown">{{ rows|length }}</span> / {{ rows|length }} 人・點上方數字可隱藏／顯示該狀態</div>
+</div>
+{% endif %}
 
 {% if not rows %}
 <p class="text-muted">無團員資料。</p>
@@ -90,9 +111,11 @@
     </thead>
     <tbody>
       {% for row in rows %}
-      <tr {% if row.status == 'unpaid' %}class="table-warning"{% elif row.status == 'no_record' %}class="table-light text-muted"{% endif %}>
-        <td class="fw-semibold">{{ row.member.name }}{% if row.member.is_student %} <span class="badge bg-info text-dark">學生</span>{% endif %}</td>
-        <td class="text-muted small">{{ row.member.instrument.name|default:"—" }}</td>
+      <tr class="fee-row{% if row.status == 'unpaid' %} table-warning{% elif row.status == 'no_record' %} table-light text-muted{% endif %}"
+          data-status="{{ row.status }}" data-name="{{ row.member.name }}"
+          data-instrument="{{ row.member.instrument.name|default:'未設定樂器' }}">
+        <td class="fw-semibold text-nowrap">{{ row.member.name }}{% if row.member.is_student %} <span class="badge bg-info text-dark">學生</span>{% endif %}</td>
+        <td class="text-muted small text-nowrap">{{ row.member.instrument.name|default:"—" }}</td>
         <td>
           {% if row.status == 'paid' %}
             <span class="badge bg-success">已繳費</span>
@@ -127,6 +150,7 @@
         </td>
       </tr>
       {% endfor %}
+      <tr id="fee-empty" class="d-none"><td colspan="7" class="text-center text-muted py-3">沒有符合篩選條件的團員。</td></tr>
     </tbody>
   </table>
 </div>
@@ -135,4 +159,59 @@
 {% else %}
 <p class="text-muted">尚無任何期別。請先點右上角「管理期別」<a href="{% url 'finance:fee_period_create' %}">新增期別</a>（設定年份、上/下期與團費金額），再登記繳費。</p>
 {% endif %}
+
+<script>
+// 團費收繳狀況篩選（瀏覽器端）：姓名關鍵字 × 樂器 × 狀態開關，三者同時成立才顯示。
+// 狀態與樂器記在 sessionStorage：去「登記／編輯」再回來時保留，關掉分頁就重置。搜尋字不記。
+(function () {
+  const rows = [...document.querySelectorAll('.fee-row')];
+  if (!rows.length) return;
+  const search = document.getElementById('fee-search');
+  const inst = document.getElementById('fee-instrument');
+  const toggles = [...document.querySelectorAll('.fee-status')];
+  const shown = document.getElementById('fee-shown');
+  const empty = document.getElementById('fee-empty');
+  const KEY = 'fjcwo.feeFilter';
+
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(KEY) || '{}');
+    (saved.off || []).forEach(s => {
+      const b = toggles.find(t => t.dataset.status === s);
+      if (b) b.setAttribute('aria-pressed', 'false');
+    });
+    if (saved.inst && [...inst.options].some(o => o.value === saved.inst)) inst.value = saved.inst;
+  } catch (e) { /* 讀不到就用預設值 */ }
+
+  function apply() {
+    const q = search.value.trim().toLowerCase();
+    const off = toggles.filter(t => t.getAttribute('aria-pressed') === 'false').map(t => t.dataset.status);
+    let n = 0;
+    rows.forEach(r => {
+      const ok = !off.includes(r.dataset.status)
+        && (!inst.value || r.dataset.instrument === inst.value)
+        && (!q || r.dataset.name.toLowerCase().includes(q));
+      r.classList.toggle('d-none', !ok);
+      if (ok) n++;
+    });
+    toggles.forEach(t => t.classList.toggle('opacity-50', t.getAttribute('aria-pressed') === 'false'));
+    shown.textContent = n;
+    empty.classList.toggle('d-none', n > 0);
+    try { sessionStorage.setItem(KEY, JSON.stringify({ off, inst: inst.value })); } catch (e) { /* 存不了就算了 */ }
+  }
+
+  toggles.forEach(t => t.addEventListener('click', () => {
+    t.setAttribute('aria-pressed', t.getAttribute('aria-pressed') === 'false' ? 'true' : 'false');
+    apply();
+  }));
+  search.addEventListener('input', apply);
+  inst.addEventListener('change', apply);
+  document.getElementById('fee-reset').addEventListener('click', () => {
+    search.value = '';
+    inst.value = '';
+    toggles.forEach(t => t.setAttribute('aria-pressed', 'true'));
+    apply();
+  });
+  apply();
+})();
+</script>
 {% endblock %}

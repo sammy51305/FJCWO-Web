@@ -147,6 +147,36 @@ class MembershipFeeReportTest(TestCase):
         names = [row['member'].name for row in r.context['rows']]
         self.assertNotIn('客座槍手', names)
 
+    # ── T05 篩選（姓名搜尋、樂器、狀態開關；篩選本身是前端 JS）────────
+
+    def test_filter_controls_and_row_data(self):
+        """有團員時顯示搜尋框、樂器下拉（只列有人的樂器，無樂器歸「未設定樂器」）與狀態開關，每列帶篩選用資料"""
+        from apps.accounts.models import InstrumentFamily
+
+        flute = InstrumentFamily.objects.create(name='篩選長笛', category='woodwind')
+        InstrumentFamily.objects.create(name='沒人吹的樂器', category='brass')
+        self.member.instrument = flute
+        self.member.save()
+        period = self._period()
+        MembershipFee.objects.create(
+            member=self.member, period=period, amount=500,
+            status=MembershipFee.Status.PAID, paid_at=timezone.localdate())
+        self.client.force_login(self.officer)
+        r = self.client.get(self.url, {'period': period.pk})
+        self.assertEqual(r.context['instruments'], ['篩選長笛', '未設定樂器'])
+        self.assertContains(r, 'id="fee-search"')
+        self.assertContains(r, '<option value="篩選長笛">')
+        self.assertNotContains(r, '沒人吹的樂器')
+        self.assertContains(r, 'data-status="paid" data-name="費用團員"')
+        self.assertContains(r, 'data-instrument="篩選長笛"')
+        self.assertContains(r, 'data-status="no_record" data-name="費用幹部"')
+        self.assertContains(r, 'class="card text-center px-4 py-2 border-success fee-status" data-status="paid"')
+
+    def test_no_filter_controls_without_period(self):
+        """沒有期別時不顯示篩選列"""
+        self.client.force_login(self.officer)
+        self.assertNotContains(self.client.get(self.url), 'id="fee-search"')
+
 
 class FeePeriodTest(TestCase):
     """團費期別主檔 CRUD（附錄五 §9 P1）"""
