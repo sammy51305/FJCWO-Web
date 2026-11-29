@@ -19,7 +19,7 @@ from apps.notifications.utils import fmt_dt, push_line_message
 from apps.public.models import Venue
 from apps.scores.models import Score, normalize_drive_url, validate_drive_url
 
-from .roll_call import build_roll_call
+from .roll_call import build_expected, build_roll_call
 from .models import (
     EventPartFolder, LeaveRequest, PerformanceAttendance, PerformanceEvent,
     Rehearsal, RehearsalAttendance, RehearsalQRToken, Setlist,
@@ -82,7 +82,18 @@ def rehearsal_detail(request, pk):
         'now': timezone.now(),
         'checkin_token': qr_token.token if qr_token and qr_token.is_valid() else None,
         'my_checkin': my_checkin(rehearsal, request.user),
+        'expected': expected_for(rehearsal, request.user) if rehearsal.leave_open else None,
     })
+
+
+def expected_for(rehearsal, user):
+    """團員版「這場誰會來」（見 roll_call.build_expected），給提早到排椅子的團員看。
+
+    幹部看完整點名表，不用這份；訪客（GUEST）不是團員，也不給看。
+    """
+    if rehearsal is None or user.is_officer or user.role == User.Role.GUEST:
+        return None
+    return build_expected(rehearsal)
 
 
 def my_checkin(rehearsal, user):

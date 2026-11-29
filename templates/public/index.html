@@ -190,6 +190,22 @@
   {% endif %}
   {% endif %}
 
+  {% if expected %}
+  <!-- 團員：這場排練誰會來（排椅子用），請假只給人數 -->
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header fw-semibold">
+        <i class="bi bi-people me-1"></i>
+        {% if next_rehearsal_started %}今天{% else %}下次{% endif %}排練誰會來：{{ next_rehearsal.event.name }} 第 {{ next_rehearsal.sequence }} 次
+        <span class="text-muted small fw-normal">（{{ next_rehearsal.date|date:"m/d H:i" }}）</span>
+      </div>
+      <div class="card-body">
+        {% include "events/_expected_attendance.html" %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
 </div>
 
 {% else %}
