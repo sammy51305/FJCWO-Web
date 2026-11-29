@@ -168,6 +168,8 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 LOGIN_URL = '/accounts/login/'
 LOGIN_REDIRECT_URL = '/'
+# 忘記密碼信裡的重設連結有效時間（Django 預設 3 天）。連結是一次性的，這裡再縮短到 24 小時
+PASSWORD_RESET_TIMEOUT = 24 * 60 * 60
 LOGOUT_REDIRECT_URL = '/'
 
 # 網站對外網址（例如 https://fjcwo.tail064d2b.ts.net），寄給團員的信會附上登入連結。

@@ -35,6 +35,9 @@
         </div>
       {% endfor %}
       <button type="submit" class="btn btn-primary w-100">登入</button>
+      <p class="text-center small mt-2 mb-0">
+        <a href="{% url 'accounts:password_reset' %}">忘記密碼？</a>
+      </p>
     </form>
     {% if google_login_enabled %}
       <div class="d-flex align-items-center my-3 text-muted small">

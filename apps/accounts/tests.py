@@ -2659,3 +2659,103 @@ class TempPasswordEmailTest(TestCase):
         body = self._send()
         self.assertNotIn('登入網址', body)
         self.assertIn('TempPass99', body)
+
+
+@override_settings(SITE_URL='https://band.example.test')
+class ForgotPasswordTest(TestCase):
+    """忘記密碼：寄重設連結（不是直接改密碼）、不透露 Email 是否存在、限槍手與次數、點連結設定新密碼"""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.user = User.objects.create_user(
+            username='forgot_member', email='Forgot@Test.local', password='Old-pass-123',
+            name='忘記密碼團員', role=User.Role.MEMBER, must_change_password=True)
+        self.url = reverse('accounts:password_reset')
+
+    def _link(self):
+        import re
+
+        self.assertEqual(len(mail.outbox), 1)
+        match = re.search(r'https://band\.example\.test(/accounts/password/reset/\S+/)', mail.outbox[0].body)
+        self.assertIsNotNone(match, mail.outbox[0].body)
+        return match.group(1)
+
+    def test_login_page_links_to_forgot_password(self):
+        """登入頁有「忘記密碼？」連結，頁面不需登入"""
+        self.assertContains(self.client.get(reverse('accounts:login')), self.url)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_sends_link_with_username_and_keeps_password(self):
+        """Email 不分大小寫比對；信裡有 SITE_URL 開頭的連結與帳號；寄信時密碼還沒改"""
+        r = self.client.post(self.url, {'email': 'forgot@test.local'})
+        self.assertRedirects(r, reverse('accounts:password_reset_sent'))
+        self.assertIn('forgot_member', mail.outbox[0].body)
+        self.assertIn('重設密碼', mail.outbox[0].subject)
+        self._link()
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('Old-pass-123'))
+
+    def test_unknown_email_same_response_no_mail(self):
+        """查無此 Email：畫面一樣導到「已寄出」，但不寄信（不透露哪些 Email 是團員）"""
+        r = self.client.post(self.url, {'email': 'nobody@test.local'})
+        self.assertRedirects(r, reverse('accounts:password_reset_sent'))
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_guest_and_inactive_get_no_mail(self):
+        """槍手與已退團不寄"""
+        User.objects.create_user(username='fp_guest', email='guest@test.local', password='x',
+                                 name='槍手', role=User.Role.GUEST)
+        User.objects.create_user(username='fp_left', email='left@test.local', password='x',
+                                 name='退團', is_active=False)
+        self.client.post(self.url, {'email': 'guest@test.local'})
+        self.client.post(self.url, {'email': 'left@test.local'})
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_rate_limited_per_email(self):
+        """同一 Email 一小時最多寄 3 封，超過畫面照常但不寄"""
+        for _ in range(5):
+            r = self.client.post(self.url, {'email': 'forgot@test.local'})
+            self.assertRedirects(r, reverse('accounts:password_reset_sent'))
+        self.assertEqual(len(mail.outbox), 3)
+
+    def test_set_new_password_via_link(self):
+        """點連結設定新密碼：密碼更新、清掉強制改密碼、解除登入鎖定，可用新密碼登入；連結用過即失效"""
+        from . import login_throttle
+
+        for _ in range(login_throttle.MAX_FAILURES):
+            login_throttle.record_failure('forgot_member')
+        self.assertTrue(login_throttle.is_locked('forgot_member'))
+        self.client.post(self.url, {'email': 'forgot@test.local'})
+        link = self._link()
+        r = self.client.get(link)          # Django 先把 token 換進 session，再導到 set-password 網址
+        set_url = r['Location']
+        r = self.client.get(set_url)
+        self.assertContains(r, 'forgot_member')
+        r = self.client.post(set_url, {'new_password1': 'Brand-new-456', 'new_password2': 'Brand-new-456'})
+        self.assertRedirects(r, reverse('accounts:password_reset_complete'))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('Brand-new-456'))
+        self.assertFalse(self.user.must_change_password)
+        self.assertFalse(login_throttle.is_locked('forgot_member'))
+        self.assertTrue(self.client.login(username='forgot_member', password='Brand-new-456'))
+        self.client.logout()
+        r = self.client.get(link, follow=True)
+        self.assertContains(r, '連結已失效')
+
+    def test_bad_token_shows_invalid(self):
+        """亂改的連結顯示失效，提供重新申請"""
+        from django.utils.encoding import force_bytes
+        from django.utils.http import urlsafe_base64_encode
+
+        uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+        r = self.client.get(reverse('accounts:password_reset_confirm', args=[uid, 'bad-token']))
+        self.assertContains(r, '連結已失效')
+
+    def test_mail_failure_does_not_500(self):
+        """寄信失敗不會變成錯誤頁，畫面照常"""
+        with mock.patch('django.core.mail.EmailMultiAlternatives.send', side_effect=OSError('smtp down')):
+            r = self.client.post(self.url, {'email': 'forgot@test.local'})
+        self.assertRedirects(r, reverse('accounts:password_reset_sent'))
