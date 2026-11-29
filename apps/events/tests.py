@@ -2105,3 +2105,155 @@ class EventListDownloadButtonTest(TestCase):
         r = self.client.get(reverse('events:event_list'))
         self.assertContains(r, '下載我的樂譜')
         self.assertContains(r, reverse('scores:performance_parts', args=[event.pk]))
+
+
+class RehearsalRollCallTest(TestCase):
+    """單場排練點名表：依樂器列出出席／請假／請假待審核／缺席／未簽到，幹部首頁下方也顯示"""
+
+    def setUp(self):
+        from apps.accounts.models import InstrumentFamily
+
+        self.flute = InstrumentFamily.objects.create(name='點名長笛', category='woodwind')
+        self.horn = InstrumentFamily.objects.create(name='點名法國號', category='brass')
+        self.officer = User.objects.create_user(
+            username='rc_officer', email='rc_officer@test.local', password='x',
+            name='點名幹部', role=User.Role.OFFICER, instrument=self.horn)
+        self.member = User.objects.create_user(
+            username='rc_member', email='rc_member@test.local', password='x',
+            name='點名團員', role=User.Role.MEMBER, instrument=self.flute)
+        venue = Venue.objects.create(name='點名場地', type=Venue.Type.REHEARSAL)
+        self.event = PerformanceEvent.objects.create(
+            name='點名演出', type=PerformanceEvent.Type.CONCERT,
+            performance_date=timezone.now() + timedelta(days=30), performance_venue=venue)
+        # 今天稍後的排練：請假尚未截止，首頁會挑這場
+        self.rehearsal = Rehearsal.objects.create(
+            event=self.event, sequence=1, venue=venue,
+            date=timezone.now() + timedelta(minutes=30))
+        self.past = Rehearsal.objects.create(
+            event=self.event, sequence=2, venue=venue,
+            date=timezone.now() - timedelta(days=3))
+
+    def _member(self, username, instrument=None, **extra):
+        return User.objects.create_user(
+            username=username, email=f'{username}@test.local', password='x',
+            name=username, role=User.Role.MEMBER, instrument=instrument, **extra)
+
+    def _status(self, roll_call, user):
+        from apps.events.roll_call import STATUSES
+
+        for row in roll_call['rows']:
+            for (code, _, _), members in zip(STATUSES, row['cells']):
+                if any(m.pk == user.pk for m in members):
+                    return code
+        return None
+
+    def test_each_status(self):
+        """出席、已核准請假、待審核請假、未簽到各自歸類；待審核的請假也看得到"""
+        from apps.events.roll_call import build_roll_call
+
+        present = self._member('rc_present', self.flute)
+        approved = self._member('rc_approved', self.flute)
+        pending = self._member('rc_pending', self.horn)
+        RehearsalAttendance.objects.create(
+            rehearsal=self.rehearsal, member=present,
+            status=RehearsalAttendance.Status.PRESENT, checked_in_at=timezone.now())
+        RehearsalAttendance.objects.create(
+            rehearsal=self.rehearsal, member=approved, status=RehearsalAttendance.Status.LEAVE)
+        LeaveRequest.objects.create(member=pending, rehearsal=self.rehearsal, reason='加班')
+        rc = build_roll_call(self.rehearsal)
+        self.assertEqual(self._status(rc, present), 'present')
+        self.assertEqual(self._status(rc, approved), 'leave')
+        self.assertEqual(self._status(rc, pending), 'pending')
+        self.assertEqual(self._status(rc, self.member), 'unconfirmed')
+
+    def test_checked_in_beats_pending_leave(self):
+        """人已簽到，就算還留著一筆待審請假也算出席"""
+        from apps.events.roll_call import build_roll_call
+
+        LeaveRequest.objects.create(member=self.member, rehearsal=self.rehearsal, reason='可能晚到')
+        RehearsalAttendance.objects.create(
+            rehearsal=self.rehearsal, member=self.member, status=RehearsalAttendance.Status.PRESENT)
+        self.assertEqual(self._status(build_roll_call(self.rehearsal), self.member), 'present')
+
+    def test_no_record_after_deadline_is_absent(self):
+        """請假截止後仍沒有紀錄 → 缺席（與出席報表規則相同）"""
+        from apps.events.roll_call import build_roll_call
+
+        self.assertEqual(self._status(build_roll_call(self.past), self.member), 'absent')
+
+    def test_rows_sorted_by_instrument_category(self):
+        """依樂器分類排：木管 → 銅管 → … → 未設定樂器；排除管理員、槍手與已退團"""
+        from apps.events.roll_call import build_roll_call
+
+        no_inst = self._member('rc_noinst')
+        guest = self._member('rc_guest', self.flute)
+        guest.role = User.Role.GUEST
+        guest.save()
+        self._member('rc_left', self.flute, is_active=False)
+        rc = build_roll_call(self.rehearsal)
+        self.assertEqual([r['instrument'] for r in rc['rows']], ['點名長笛', '點名法國號', '未設定樂器'])
+        self.assertEqual(self._status(rc, no_inst), 'unconfirmed')
+        self.assertIsNone(self._status(rc, guest))
+        self.assertEqual(rc['member_count'], 3)
+
+    def test_roll_call_page_officer_only(self):
+        """點名表頁只有幹部能看，一般團員被導回排練詳情"""
+        url = reverse('events:rehearsal_roll_call', args=[self.rehearsal.pk])
+        self.client.force_login(self.member)
+        self.assertRedirects(r := self.client.get(url),
+                             reverse('events:rehearsal_detail', args=[self.rehearsal.pk]),
+                             fetch_redirect_response=False)
+        self.client.force_login(self.officer)
+        r = self.client.get(url)
+        self.assertContains(r, '點名表')
+        self.assertContains(r, '請假待審核')
+        self.assertContains(r, '點名團員')
+
+    def test_officer_home_shows_roll_call(self):
+        """幹部首頁下方顯示這場排練的點名表；一般團員看不到"""
+        LeaveRequest.objects.create(member=self.member, rehearsal=self.rehearsal, reason='出差')
+        self.client.force_login(self.officer)
+        r = self.client.get(reverse('public:index'))
+        self.assertContains(r, '排練點名表')
+        self.assertContains(r, reverse('events:rehearsal_roll_call', args=[self.rehearsal.pk]))
+        self.client.force_login(self.member)
+        r = self.client.get(reverse('public:index'))
+        self.assertNotContains(r, '排練點名表')
+
+    def test_checkin_button_hidden_after_checkin(self):
+        """QR Code 還有效時：沒簽到顯示「我要簽到」，簽到後首頁與排練詳情改顯示「已簽到」"""
+        from .models import RehearsalQRToken
+
+        RehearsalQRToken.objects.create(
+            rehearsal=self.rehearsal, expires_at=timezone.now() + timedelta(hours=4))
+        self.client.force_login(self.member)
+        detail = reverse('events:rehearsal_detail', args=[self.rehearsal.pk])
+        for url in (reverse('public:index'), detail):
+            r = self.client.get(url)
+            self.assertContains(r, '我要簽到')
+            self.assertNotContains(r, '已簽到')
+        RehearsalAttendance.objects.create(
+            rehearsal=self.rehearsal, member=self.member,
+            status=RehearsalAttendance.Status.PRESENT, checked_in_at=timezone.now())
+        for url in (reverse('public:index'), detail):
+            r = self.client.get(url)
+            self.assertNotContains(r, '我要簽到')
+            self.assertContains(r, '已簽到')
+
+    def test_people_list_for_filter_and_sort(self):
+        """名單檢視資料：每人一筆、帶樂器與狀態排序值；分類只列出有人的分類"""
+        from apps.events.roll_call import build_roll_call
+
+        RehearsalAttendance.objects.create(
+            rehearsal=self.rehearsal, member=self.member, status=RehearsalAttendance.Status.PRESENT)
+        rc = build_roll_call(self.rehearsal)
+        people = {p['member'].pk: p for p in rc['people']}
+        self.assertEqual(len(people), rc['member_count'])
+        self.assertEqual(people[self.member.pk]['status'], 'present')
+        self.assertEqual(people[self.member.pk]['inst_rank'], 0)        # 木管排第一列
+        self.assertEqual(people[self.officer.pk]['status'], 'unconfirmed')
+        self.assertEqual([c for c, _ in rc['categories']], ['woodwind', 'brass'])
+        self.client.force_login(self.officer)
+        r = self.client.get(reverse('events:rehearsal_roll_call', args=[self.rehearsal.pk]))
+        self.assertContains(r, 'value="cat:woodwind"')
+        self.assertContains(r, 'data-view="list"')
