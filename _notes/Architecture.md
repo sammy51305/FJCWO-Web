@@ -724,6 +724,7 @@ FJCWO-Web/
 │   └── sections.json       # 聲部（第一部〜第四部、Solo）——團員／入團申請用；樂譜已不使用聲部
 ├── scripts/                # Windows 正式站維運（見 DEPLOY-WINDOWS.md）
 │   ├── backup.py           # 加密備份（資料庫＋media）、異地鏡像、驗證、解密
+│   ├── setup-remote.ps1    # 遠端維運一次性設定：SSH（只限 Tailscale）＋授權帳號只能重啟網站服務
 │   └── update.ps1          # 一鍵更新：備份 → pull → pip → migrate → collectstatic → 重啟服務
 ├── _notes/                 # 開發文件（不進 production）
 │   ├── Architecture.md

@@ -150,7 +150,8 @@
 10. [第 7 步：試算表寫入紀錄（後續）](#10-第-7-步試算表寫入紀錄後續)（含 [10-b 選用：Google 帳號登入](#10-b選用google-帳號登入)）
 11. [上線前檢查清單](#11-上線前檢查清單)
 12. [日常維運](#12-日常維運)
-13. [附錄 A：改用 Hyper-V 跑 Ubuntu（進階）](#附錄-a改用-hyper-v-跑-ubuntu進階非上線前提)
+13. [遠端維運：SSH 與免管理員上線](#13-遠端維運ssh-與免管理員上線)
+14. [附錄 A：改用 Hyper-V 跑 Ubuntu（進階）](#附錄-a改用-hyper-v-跑-ubuntu進階非上線前提)
 
 ---
 
@@ -405,7 +406,7 @@ Remove-Item -Recurse C:\FJCWO-RestoreTest
 ## 12. 日常維運
 
 更新程式：**server 不會自動抓新版**，push 到 GitHub（merge 進 `main`）之後，要在 server 上手動更新。
-用系統管理員 PowerShell 跑一鍵更新腳本：
+用系統管理員 PowerShell 跑一鍵更新腳本（人不在主機前：見[第 13 節](#13-遠端維運ssh-與免管理員上線)）：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File C:\FJCWO-Web\scripts\update.ps1
@@ -429,6 +430,58 @@ server 上的 `C:\FJCWO-Web` **不要直接改程式**（`pull --ff-only` 會因
 | 重開機後起不來 | PostgreSQL 服務是否先啟動、NSSM 服務是否設為自動 |
 
 **每次大改動前先手動跑一次備份**（`update.ps1` 已內建）。查備份狀況：`D:\FJCWO-Backup\backup.log`。
+
+---
+
+## 13. 遠端維運：SSH 與免管理員上線
+
+人不在主機前時，有兩條路可以跑 `update.ps1`，都由 `scripts/setup-remote.ps1` 一次設定好（重複執行不會出錯）：
+
+| 做法 | 誰來跑 | 需要什麼 |
+|------|--------|---------|
+| **SSH**：手機／筆電經 Tailscale 連進主機 | 你自己 | 裝置登入同一個 Tailscale、SSH App（手機可用 Termius）|
+| **免管理員上線**：授權你的帳號只能重啟 `FJCWO-Web` | 你，或主機上的 Claude 代跑 | 無 |
+
+👤 在主機前，以**系統管理員 PowerShell** 執行一次：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\FJCWO-Web\scripts\setup-remote.ps1
+```
+
+它做兩件事：
+
+1. **SSH 伺服器**：安裝並啟動 Windows 內建 OpenSSH、設為開機自動啟動；SSH 進來的預設 shell 改 PowerShell；
+   防火牆規則改成**只接受 Tailscale 網段（`100.64.0.0/10`）**，區網和外網都連不到 port 22。
+   Tailscale Funnel 只對外公開網站（443），不會公開 SSH。
+2. **服務重啟權限**：在 `FJCWO-Web` 服務的權限清單加上執行者帳號，只給「查詢、啟動、停止」；
+   不給改設定、刪除、改權限。其他服務與系統設定不變。`update.ps1` 開頭會檢查「是管理員，或有這項授權」，
+   沒有就在一開始停下，不會跑到一半才失敗。
+
+| 參數 | 用途 |
+|------|------|
+| `-PublicKey 'ssh-ed25519 AAAA...'` | 把一把 SSH 公鑰加進管理員金鑰檔（建議，比密碼安全）|
+| `-SkipSsh`／`-SkipServiceGrant` | 只做其中一件 |
+| `-User 帳號` | 授權別的帳號重啟服務（預設：執行者）|
+| `-Revoke` | 撤銷服務重啟授權（SSH 不受影響）|
+
+**SSH 登入方式：**
+
+- **公鑰（建議）**：在手機 SSH App（或筆電 `ssh-keygen -t ed25519`）產生金鑰，把**公鑰**那一行帶 `-PublicKey` 執行上面的腳本。
+  管理員帳號的公鑰放在 `C:\ProgramData\ssh\administrators_authorized_keys`，**不是** `~\.ssh\authorized_keys`；
+  這個檔只能讓 Administrators 與 SYSTEM 存取，否則 sshd 會忽略它（腳本已設好權限）。
+- **密碼**：用 Windows 帳號密碼。**帳號沒有設密碼時 Windows 不允許網路登入**，只能用公鑰。
+
+連線（主機的 Tailscale IP 用 `tailscale ip -4` 查，腳本結束時也會印出來）：
+
+```powershell
+ssh danzon@<主機的 Tailscale IP>
+```
+
+管理員帳號的 SSH 連線本身就有管理員權限（不受 UAC 限制），連進去直接跑第 12 節的 `update.ps1` 即可。
+
+**免管理員上線**：授權後，一般（非管理員）PowerShell 也能跑 `update.ps1`，所以人在外面時，
+可以請主機上的 Claude 代跑並確認網站正常。代價是：能用這個帳號執行程式的任何東西都能重啟網站（只限這個服務）。
+不需要時用 `-Revoke` 撤銷。
 
 ---
 
