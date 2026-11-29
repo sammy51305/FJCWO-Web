@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block title %}頁面已過期 — 輔仁百韻管樂團{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6">
+    <h2 class="mb-3"><i class="bi bi-clock-history text-warning"></i> 頁面已過期，這次沒有送出</h2>
+    <p>
+      為了安全，系統擋下了這次送出。通常是因為頁面開著放太久，或同時開了好幾個分頁、
+      在別的分頁登入或登出過。<strong>你剛填的內容沒有被儲存。</strong>
+    </p>
+    <p class="mb-4">請回上一頁<strong>重新整理</strong>後再送出一次；如果一直出現，請先登出再重新登入。</p>
+    <div class="d-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-primary" onclick="history.back()">
+        <i class="bi bi-arrow-left"></i> 回上一頁
+      </button>
+      <a href="/" class="btn btn-outline-secondary">回首頁</a>
+      <a href="{% url 'accounts:login' %}" class="btn btn-outline-secondary">重新登入</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

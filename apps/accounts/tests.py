@@ -2759,3 +2759,67 @@ class ForgotPasswordTest(TestCase):
         with mock.patch('django.core.mail.EmailMultiAlternatives.send', side_effect=OSError('smtp down')):
             r = self.client.post(self.url, {'email': 'forgot@test.local'})
         self.assertRedirects(r, reverse('accounts:password_reset_sent'))
+
+
+class CsrfFailureTest(TestCase):
+    """CSRF 驗證失敗：登入頁過期導回重新登入、已登入直接放行、其他表單顯示中文說明；登入頁不被快取"""
+
+    def setUp(self):
+        from django.test import Client
+
+        from django.core.cache import cache
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.user = User.objects.create_user(
+            username='csrf_member', email='csrf@test.local', password='Pass-word-123', name='CSRF 團員')
+        self.client = Client(enforce_csrf_checks=True)
+        self.login_url = reverse('accounts:login')
+
+    def _stale_post(self, url, data):
+        """模擬舊頁面：瀏覽器有 CSRF cookie，但表單裡的碼是舊的（已被換掉）"""
+        self.client.get(self.login_url)          # 拿到 csrftoken cookie
+        return self.client.post(url, {**data, 'csrfmiddlewaretoken': 'x' * 64})
+
+    def test_login_page_not_cached(self):
+        """登入頁帶 no-store，按上一頁時瀏覽器會重新載入、拿到新的 CSRF 碼"""
+        r = self.client.get(self.login_url)
+        self.assertIn('no-store', r['Cache-Control'])
+
+    def test_stale_login_form_redirects_back_with_message(self):
+        """舊登入頁送出：不顯示 403，導回新的登入頁（保留 next）並提示再登入一次；沒有登入成功"""
+        r = self._stale_post(self.login_url + '?next=/events/',
+                             {'username': 'csrf_member', 'password': 'Pass-word-123'})
+        self.assertRedirects(r, self.login_url + '?next=%2Fevents%2F', fetch_redirect_response=False)
+        r = self.client.get(r['Location'])
+        self.assertContains(r, '登入頁已過期')
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_stale_login_form_when_already_logged_in_goes_through(self):
+        """另一個分頁已經登入：舊登入頁送出直接放行到目的頁"""
+        self.client.force_login(self.user)
+        r = self._stale_post(self.login_url + '?next=/events/',
+                             {'username': 'csrf_member', 'password': 'Pass-word-123'})
+        self.assertRedirects(r, '/events/', fetch_redirect_response=False)
+
+    def test_external_next_is_ignored(self):
+        """next 指向外站時不跟著跳"""
+        self.client.force_login(self.user)
+        r = self._stale_post(self.login_url + '?next=https://evil.example/', {'username': 'x', 'password': 'y'})
+        self.assertRedirects(r, '/', fetch_redirect_response=False)
+
+    def test_other_forms_show_friendly_403(self):
+        """其他表單 CSRF 失敗：維持 403、不重送，顯示中文說明"""
+        self.client.force_login(self.user)
+        r = self._stale_post(reverse('accounts:profile'), {'name': '改名'})
+        self.assertEqual(r.status_code, 403)
+        self.assertContains(r, '頁面已過期', status_code=403)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.name, 'CSRF 團員')
+
+    def test_valid_login_still_works(self):
+        """正常登入（帶正確 CSRF 碼）不受影響"""
+        self.client.get(self.login_url)
+        token = self.client.cookies['csrftoken'].value
+        r = self.client.post(self.login_url, {'username': 'csrf_member', 'password': 'Pass-word-123',
+                                              'csrfmiddlewaretoken': token})
+        self.assertRedirects(r, '/', fetch_redirect_response=False)

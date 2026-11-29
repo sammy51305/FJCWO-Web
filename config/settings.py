@@ -120,6 +120,9 @@ STORAGES = {
     'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage'},
 }
 
+# CSRF 驗證失敗時不顯示 Django 的「禁止 (403)」頁，改由這支 view 處理（登入頁過期就導回重新登入）
+CSRF_FAILURE_VIEW = 'apps.accounts.views.csrf_failure'
+
 # 雲端部署時必填：POST 表單的來源網域白名單（含 scheme，如 https://example.com）。
 # 沒填會讓所有表單送出被擋成 CSRF 403。
 CSRF_TRUSTED_ORIGINS = [
