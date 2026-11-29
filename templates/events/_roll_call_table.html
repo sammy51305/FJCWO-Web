@@ -1,0 +1,198 @@
+{% comment %}
+排練點名表（共用）：排練詳情頁的「點名表」與幹部首頁下方都 include 這份。
+需要 roll_call（apps/events/roll_call.py 的 build_roll_call 回傳值）。
+篩選（狀態、樂器）、切換「依樂器／名單」檢視、名單點標題排序都在瀏覽器端完成，不重新載入；
+設定記在 localStorage（只是個人方便，讀不到就用預設值）。
+{% endcomment %}
+<div id="roll-call" class="roll-call-wrap">
+
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <span class="small text-muted me-1">狀態</span>
+    {% for code, label, color, count in roll_call.totals %}
+    <button type="button" class="btn btn-sm btn-{{ color }} rc-status" data-status="{{ code }}" aria-pressed="true"
+            title="點一下隱藏／顯示「{{ label }}」">
+      {{ label }} <strong>{{ count }}</strong>
+    </button>
+    {% endfor %}
+    <span class="badge text-bg-light border fw-normal">共 {{ roll_call.member_count }} 人</span>
+  </div>
+
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <label class="small text-muted" for="rc-instrument">樂器</label>
+    <select id="rc-instrument" class="form-select form-select-sm w-auto">
+      <option value="">全部</option>
+      {% if roll_call.categories %}
+      <optgroup label="分類">
+        {% for value, label in roll_call.categories %}<option value="cat:{{ value }}">{{ label }}</option>{% endfor %}
+      </optgroup>
+      {% endif %}
+      <optgroup label="樂器">
+        {% for row in roll_call.rows %}<option value="inst:{{ row.instrument }}">{{ row.instrument }}</option>{% endfor %}
+      </optgroup>
+    </select>
+    <div class="btn-group btn-group-sm ms-sm-auto" role="group" aria-label="檢視方式">
+      <button type="button" class="btn btn-outline-secondary rc-view active" data-view="grid">
+        <i class="bi bi-grid-3x3"></i> 依樂器
+      </button>
+      <button type="button" class="btn btn-outline-secondary rc-view" data-view="list">
+        <i class="bi bi-list-ul"></i> 名單
+      </button>
+    </div>
+    <button type="button" class="btn btn-sm btn-link text-decoration-none" id="rc-reset">清除篩選</button>
+  </div>
+
+  {% if roll_call.rows %}
+  <div class="table-responsive rc-panel" data-view="grid">
+    <table class="table table-sm table-bordered align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th style="width: 7rem;">樂器</th>
+          {% for code, label, color, count in roll_call.totals %}
+          <th class="text-{{ color }} text-nowrap" data-status="{{ code }}">{{ label }}</th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in roll_call.rows %}
+        <tr data-instrument="{{ row.instrument }}" data-category="{{ row.category }}">
+          <th scope="row" class="fw-semibold text-nowrap">
+            {{ row.instrument }} <span class="text-muted small fw-normal">{{ row.count }}</span>
+          </th>
+          {% for members in row.cells %}
+          <td data-count="{{ members|length }}">
+            {% for m in members %}<span class="text-nowrap">{{ m.name }}{% if m.roll_status == 'present' and m.checked_in_at %}<small class="text-muted"> {{ m.checked_in_at|time:"H:i" }}</small>{% endif %}</span>{% if not forloop.last %}、{% endif %}{% endfor %}
+          </td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="table-responsive rc-panel" data-view="list" hidden>
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th><button type="button" class="btn btn-link btn-sm p-0 text-reset fw-semibold rc-sort" data-key="inst">樂器 <span class="rc-arrow"></span></button></th>
+          <th><button type="button" class="btn btn-link btn-sm p-0 text-reset fw-semibold rc-sort" data-key="name">姓名 <span class="rc-arrow"></span></button></th>
+          <th><button type="button" class="btn btn-link btn-sm p-0 text-reset fw-semibold rc-sort" data-key="status">狀態 <span class="rc-arrow"></span></button></th>
+          <th><button type="button" class="btn btn-link btn-sm p-0 text-reset fw-semibold rc-sort" data-key="time">簽到時間 <span class="rc-arrow"></span></button></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in roll_call.people %}
+        <tr data-instrument="{{ p.instrument }}" data-category="{{ p.category }}" data-status="{{ p.status }}"
+            data-inst="{{ p.inst_rank }}" data-name="{{ p.member.name }}" data-status-rank="{{ p.status_rank }}"
+            data-time="{% if p.status == 'present' and p.member.checked_in_at %}{{ p.member.checked_in_at|time:'H:i' }}{% endif %}">
+          <td class="text-nowrap">{{ p.instrument }}</td>
+          <td class="text-nowrap">{{ p.member.name }}</td>
+          <td><span class="badge text-bg-{{ p.color }}">{{ p.label }}</span></td>
+          <td class="text-muted small">{% if p.status == 'present' and p.member.checked_in_at %}{{ p.member.checked_in_at|time:"H:i" }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="text-muted small mt-2 mb-0 rc-empty" hidden>沒有符合篩選條件的團員。</p>
+  <p class="text-muted small mt-2 mb-0">
+    出席＝已簽到（附簽到時間）；請假＝已核准；未簽到＝請假截止前還沒簽到也沒請假，截止後改列缺席。
+  </p>
+  {% else %}
+  <p class="text-muted mb-0">目前沒有在團團員。</p>
+  {% endif %}
+</div>
+
+<script>
+  (function () {
+    const root = document.getElementById('roll-call');
+    if (!root) return;
+    const KEY = 'fjcwo.rollCall';
+    const statusBtns = [...root.querySelectorAll('.rc-status')];
+    const instSelect = root.querySelector('#rc-instrument');
+    const viewBtns = [...root.querySelectorAll('.rc-view')];
+    const grid = root.querySelector('.rc-panel[data-view="grid"]');
+    const list = root.querySelector('.rc-panel[data-view="list"]');
+    const empty = root.querySelector('.rc-empty');
+    const defaults = { hidden: [], inst: '', view: 'grid', sort: 'inst', dir: 1 };
+    let state = Object.assign({}, defaults);
+    try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+    // 存下來的樂器已不在名單上（例如換了一場排練）就回到全部
+    if (![...instSelect.options].some(o => o.value === state.inst)) state.inst = '';
+
+    function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+    function instOk(tr) {
+      if (!state.inst) return true;
+      const [kind, value] = [state.inst.slice(0, 4), state.inst.slice(4)];
+      return kind === 'cat:' ? tr.dataset.category === value : tr.dataset.instrument === value;
+    }
+
+    function render() {
+      const hidden = new Set(state.hidden);
+      statusBtns.forEach(b => {
+        const on = !hidden.has(b.dataset.status);
+        b.setAttribute('aria-pressed', on);
+        b.classList.toggle('opacity-50', !on);
+        b.style.textDecoration = on ? '' : 'line-through';
+      });
+      instSelect.value = state.inst;
+      viewBtns.forEach(b => b.classList.toggle('active', b.dataset.view === state.view));
+      let shown = 0;
+
+      if (grid) {
+        grid.hidden = state.view !== 'grid';
+        const heads = [...grid.querySelectorAll('thead th')];
+        const cols = heads.map(th => th.dataset.status ? !hidden.has(th.dataset.status) : true);
+        heads.forEach((th, i) => { th.hidden = !cols[i]; });
+        grid.querySelectorAll('tbody tr').forEach(tr => {
+          const cells = [...tr.children];
+          cells.forEach((td, i) => { td.hidden = !cols[i]; });
+          // 有勾掉某些狀態時，只剩空白格的樂器列一起藏起來，畫面才看得出「誰」符合
+          const hasPeople = cells.some((td, i) => i > 0 && cols[i] && Number(td.dataset.count) > 0);
+          const visible = instOk(tr) && (hidden.size === 0 || hasPeople);
+          tr.hidden = !visible;
+          if (visible && state.view === 'grid') shown++;
+        });
+      }
+      if (list) {
+        list.hidden = state.view !== 'list';
+        const body = list.querySelector('tbody');
+        const rows = [...body.rows];
+        const val = tr => ({
+          inst: Number(tr.dataset.inst), status: Number(tr.dataset.statusRank),
+          name: tr.dataset.name, time: tr.dataset.time || '~',
+        })[state.sort];
+        rows.sort((a, b) => {
+          const x = val(a), y = val(b);
+          const c = typeof x === 'number' ? x - y : x.localeCompare(y, 'zh-Hant');
+          return (c || a.dataset.name.localeCompare(b.dataset.name, 'zh-Hant')) * state.dir;
+        });
+        rows.forEach(tr => {
+          body.appendChild(tr);
+          const visible = instOk(tr) && !hidden.has(tr.dataset.status);
+          tr.hidden = !visible;
+          if (visible && state.view === 'list') shown++;
+        });
+        list.querySelectorAll('.rc-sort').forEach(b => {
+          b.querySelector('.rc-arrow').textContent = b.dataset.key === state.sort ? (state.dir > 0 ? '▲' : '▼') : '';
+        });
+      }
+      if (empty) empty.hidden = shown > 0;
+    }
+
+    statusBtns.forEach(b => b.addEventListener('click', () => {
+      const s = new Set(state.hidden);
+      s.has(b.dataset.status) ? s.delete(b.dataset.status) : s.add(b.dataset.status);
+      state.hidden = [...s]; save(); render();
+    }));
+    instSelect.addEventListener('change', () => { state.inst = instSelect.value; save(); render(); });
+    viewBtns.forEach(b => b.addEventListener('click', () => { state.view = b.dataset.view; save(); render(); }));
+    root.querySelectorAll('.rc-sort').forEach(b => b.addEventListener('click', () => {
+      state.dir = state.sort === b.dataset.key ? -state.dir : 1;
+      state.sort = b.dataset.key; save(); render();
+    }));
+    root.querySelector('#rc-reset').addEventListener('click', () => {
+      state = Object.assign({}, defaults, { view: state.view }); save(); render();
+    });
+    render();
+  })();
+</script>
