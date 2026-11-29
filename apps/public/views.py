@@ -150,6 +150,10 @@ def index(request):
             if rehearsal:
                 from apps.events.roll_call import build_roll_call
                 context['roll_call'] = build_roll_call(rehearsal)
+        else:
+            # 團員：同一場排練「誰會來」（只列會來的人，請假只給人數），提早到的人排椅子用
+            from apps.events.views import expected_for
+            context['expected'] = expected_for(rehearsal, request.user)
     return render(request, 'public/index.html', context)
 
 

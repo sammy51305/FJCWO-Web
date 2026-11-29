@@ -119,3 +119,31 @@ def build_roll_call(rehearsal):
     ]
     return {'rows': rows, 'totals': totals, 'member_count': len(members),
             'people': people, 'categories': categories}
+
+
+# 團員版「今天誰會來」：給提早到排椅子的團員看（2026-11-30 需求）。
+# 只分「會來」與「不會來」兩類，不會來的只給人數、不列名字，也不帶請假原因——
+# 誰請假、為什麼請假是幹部才看得到的資訊（完整點名表仍限幹部）。
+COMING = (PRESENT, UNCONFIRMED)
+
+
+def build_expected(rehearsal):
+    """回傳 {'rows': [...], 'coming': n, 'away': n}。
+
+    rows：每個樂器一列（順序同點名表），
+        {'instrument': 名稱, 'members': [會來的團員（已簽到者 roll_status == PRESENT）],
+         'away': 不會來的人數}
+    「會來」＝已簽到＋還沒簽到也沒請假；「不會來」＝請假（含待審核）與缺席。
+    """
+    roll_call = build_roll_call(rehearsal)
+    coming_idx = [i for i, (code, _, _) in enumerate(STATUSES) if code in COMING]
+    rows = []
+    for row in roll_call['rows']:
+        members = sorted(
+            (m for i in coming_idx for m in row['cells'][i]),
+            key=lambda m: m.name,
+        )
+        away = row['count'] - len(members)
+        rows.append({'instrument': row['instrument'], 'members': members, 'away': away})
+    coming = sum(len(r['members']) for r in rows)
+    return {'rows': rows, 'coming': coming, 'away': roll_call['member_count'] - coming}

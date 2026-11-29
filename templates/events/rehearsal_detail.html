@@ -81,4 +81,13 @@
   </a>
   {% endif %}
 </div>
+
+{% if expected %}
+<div class="card mt-4">
+  <div class="card-header fw-semibold"><i class="bi bi-people me-1"></i> 這場誰會來</div>
+  <div class="card-body">
+    {% include "events/_expected_attendance.html" %}
+  </div>
+</div>
+{% endif %}
 {% endblock %}
