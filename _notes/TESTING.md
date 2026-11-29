@@ -2,7 +2,7 @@
 
 本文件說明如何執行測試、目前的測試覆蓋範圍，以及新增測試的慣例。
 
-> 最後更新：2026-11-30（共 727 個測試；團員首頁與排練詳情顯示「這場誰會來」`RehearsalRollCallTest`）；2026-11-29（共 724 個測試；CSRF 驗證失敗改為友善處理、登入頁不快取 `CsrfFailureTest`；登入頁「忘記密碼」寄重設連結 `ForgotPasswordTest`；單場排練點名表、簽到後不再顯示「我要簽到」`RehearsalRollCallTest`）；2026-11-22（登入失敗 5 次鎖 15 分鐘 `LoginThrottleTest`、登入頁顯示錯誤訊息）；2026-11-20（共 695 個測試；幹部代登記團費可選現金／轉帳、記末五碼 `FeeEditTest`）；2026-11-20（共 689 個測試；入團申請擋下已有帳號的 Email、比對不分大小寫 `RegistrationTest`）；2026-11-20（共 686 個測試；團費登記可選一般／學生團費 `FeeEditTierTest`、後台改團費同步收入與補登指令 `FeeIncomeBackfillTest`）；2026-11-20（共 675 個測試；公告內容改用 Quill 格式化文字、HTML 白名單過濾 `AnnouncementRichTextTest`）；2026-11-19（共 666 個測試；關於百韻「人物介紹」排版與公開照片路徑 `AboutProfileSectionTest`）；2026-11-18（收支分類補上試算表預算項目、匯入改依分類名稱對照；幹部重設團員臨時密碼 `MemberResetPasswordTest`）；2026-11-16（登入閒置 8 小時逾時 `SessionTimeoutTest`）；2026-11-13（入團申請審核列表改依狀態排序（待審核→已核准→已拒絕）；新增「我的簽到記錄」頁 `PracticeMenuTest`；收款 QR Code 換圖刪舊檔、/media/ 需登入 `PaymentConfigTest`）；2026-11-12（團員撤銷請假、我的請假頁直接列近期排練 `LeaveCancelAndEntryTest`；帳號密碼信附登入網址 `TempPasswordEmailTest`）；2026-11-10（新增 Google 帳號登入與綁定 `GoogleLoginTest`、`<td>` 不可加 d-flex 的模板檢查）；2026-11-08（收支分類改為資料表，試算表匯入補場地、演出、幹部借款、先墊付）
+> 最後更新：2026-11-30（共 738 個測試；LINE 分群推播：幹部限定公告送幹部群 `LineGroupRoutingTest`、`AnnouncementLineRoutingTest`，取群組 ID 的 webhook `LineWebhookTest`）；2026-11-30（共 727 個測試；團員首頁與排練詳情顯示「這場誰會來」`RehearsalRollCallTest`）；2026-11-29（共 724 個測試；CSRF 驗證失敗改為友善處理、登入頁不快取 `CsrfFailureTest`；登入頁「忘記密碼」寄重設連結 `ForgotPasswordTest`；單場排練點名表、簽到後不再顯示「我要簽到」`RehearsalRollCallTest`）；2026-11-22（登入失敗 5 次鎖 15 分鐘 `LoginThrottleTest`、登入頁顯示錯誤訊息）；2026-11-20（共 695 個測試；幹部代登記團費可選現金／轉帳、記末五碼 `FeeEditTest`）；2026-11-20（共 689 個測試；入團申請擋下已有帳號的 Email、比對不分大小寫 `RegistrationTest`）；2026-11-20（共 686 個測試；團費登記可選一般／學生團費 `FeeEditTierTest`、後台改團費同步收入與補登指令 `FeeIncomeBackfillTest`）；2026-11-20（共 675 個測試；公告內容改用 Quill 格式化文字、HTML 白名單過濾 `AnnouncementRichTextTest`）；2026-11-19（共 666 個測試；關於百韻「人物介紹」排版與公開照片路徑 `AboutProfileSectionTest`）；2026-11-18（收支分類補上試算表預算項目、匯入改依分類名稱對照；幹部重設團員臨時密碼 `MemberResetPasswordTest`）；2026-11-16（登入閒置 8 小時逾時 `SessionTimeoutTest`）；2026-11-13（入團申請審核列表改依狀態排序（待審核→已核准→已拒絕）；新增「我的簽到記錄」頁 `PracticeMenuTest`；收款 QR Code 換圖刪舊檔、/media/ 需登入 `PaymentConfigTest`）；2026-11-12（團員撤銷請假、我的請假頁直接列近期排練 `LeaveCancelAndEntryTest`；帳號密碼信附登入網址 `TempPasswordEmailTest`）；2026-11-10（新增 Google 帳號登入與綁定 `GoogleLoginTest`、`<td>` 不可加 d-flex 的模板檢查）；2026-11-08（收支分類改為資料表，試算表匯入補場地、演出、幹部借款、先墊付）
 
 ---
 
@@ -90,7 +90,7 @@ python manage.py test --noinput
 
 ## 目前測試總覽
 
-共 **727 個測試**，分布在 8 個 app。
+共 **738 個測試**，分布在 8 個 app。
 
 > 2026-11-29 排練點名表、忘記密碼、CSRF 友善處理三者合併後：以 **SQLite 暫時設定**跑全站 724 個全數通過；尚待在 PostgreSQL 上跑一次全站確認。
 
@@ -207,11 +207,14 @@ python manage.py test --noinput
 | `AnnouncementDeleteTest` | 幹部可刪除、GET 請求不刪除 |
 | `AnnouncementRichTextTest` | 公告格式化文字（Quill）：工具列格式（字級、粗斜底線刪除線、顏色底色、清單縮排、對齊、連結）存檔保留，格式疊加時寫在 `<u>`／`<strong>` 上的字級與顏色也保留；`<script>`／事件屬性／`javascript:`／白名單外 class 與樣式被拿掉；空白編輯器 `<p><br></p>` 視為沒填；沒跑 JS 的純文字原樣保存；詳情頁輸出格式並載入 Quill 樣式、顯示時再過濾一次；舊純文字跳脫後一行一段；編輯頁載入編輯器並帶入既有內容 |
 
-### `apps/notifications/tests.py`（4 個）
+### `apps/notifications/tests.py`（15 個）
 
 | Class | 測試內容 |
 |-------|---------|
 | `PushLineMessageTest` | credentials 齊全時發出 API 請求、TOKEN 缺少時略過、GROUP_ID 缺少時略過、API 失敗時 silent fail |
+| `LineGroupRoutingTest` | 分群：只有舊 `LINE_GROUP_ID` 時團員群沿用它、幹部群為空（不退回團員群）；新設定優先；推播送到指定對象的群組、預設團員群；幹部群沒設時幹部推播跳過 |
+| `AnnouncementLineRoutingTest` | 發布公告：幹部限定送幹部群、團員限定與公開送團員群 |
+| `LineWebhookTest` | webhook：簽章正確時把群組 ID 寫進 log、個人 ID 不記；簽章不符 403；Verify 空事件 200；沒設 secret 回 404；只收 POST |
 
 ### `apps/public/tests.py`（98 個）
 

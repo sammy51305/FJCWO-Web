@@ -1835,15 +1835,18 @@ for leave in leaves:
 
 ### 4.18 LINE 群組通知（notifications）
 
-**檔案**：`apps/notifications/utils.py`（推播工具函式）
+**檔案**：`apps/notifications/utils.py`（推播工具函式）、`apps/notifications/views.py`（webhook，只用來取得群組 ID）
 
 **設計方向**：Push-only，Bot 加入 LINE 群組後統一推播，不需要個人帳號綁定。
+2026-11-30 起**分兩群**：Bot 同時在團員群與幹部群，依內容送到其中一群（`push_line_message(text, audience=MEMBERS|OFFICERS)`，預設團員群）。
 
 #### 環境設定
 
 ```
 LINE_CHANNEL_ACCESS_TOKEN=...   # Messaging API channel token
-LINE_GROUP_ID=...               # Bot 加入群組後取得，存於 .env
+LINE_GROUP_ID_MEMBERS=...       # 團員群；沒設時沿用舊的 LINE_GROUP_ID
+LINE_GROUP_ID_OFFICERS=...      # 幹部群；沒設就不推幹部限定內容（不退回團員群，避免外流）
+LINE_CHANNEL_SECRET=...         # webhook 驗簽章用；不設＝webhook 回 404
 ```
 
 #### 核心工具函式
@@ -1862,8 +1865,17 @@ def push_line_message(text: str) -> None:
 | 幹部新增排練 | `rehearsal_create` view | 排練時間、場地、所屬演出 |
 | 幹部新增演出活動 | `event_create` view | 演出名稱、類型、預定日期 |
 | 排練資訊異動 | `rehearsal_edit` view | 異動後的時間與場地 |
-| 幹部發布公告 | `announcement_publish` view | 公告標題（public / member_only，officer_only 不推）|
+| 幹部發布公告 | `announcement_publish` view | 公告標題；officer_only → **幹部群**，public／member_only → 團員群（幹部也在團員群，不重複送）|
 | 演出曲目確定（手動觸發）| 幹部操作 | 通知團員登入網站下載分譜 |
+
+其餘觸發點都送團員群。
+
+#### 取得群組 ID：webhook（2026-11-30）
+
+LINE 沒有介面可直接查群組 ID。`/notifications/line/webhook/` 收 LINE 的事件，驗 `X-Line-Signature`
+（base64(HMAC-SHA256(channel secret, body))）後，把**群組來源**事件的 `groupId` 寫進 log；
+不回覆、不存資料庫、不記訊息內容與個人 ID。CSRF 豁免（LINE 不會帶 token），由簽章確認來源。
+沒設 `LINE_CHANNEL_SECRET` 回 404（功能關閉）、簽章不符 403、LINE 後台 Verify 的空事件回 200。操作步驟見 SETUP.md B-1。
 
 #### 設計選擇：silent fail
 

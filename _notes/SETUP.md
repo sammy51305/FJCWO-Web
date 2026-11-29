@@ -124,7 +124,10 @@ DB_PORT=5432
 | 變數 | 用途 | 沒填時的行為 | 對應程式 |
 |------|------|------------|---------|
 | `LINE_CHANNEL_ACCESS_TOKEN` | LINE Bot 推播 | 跳過推播、記一筆 log，不噴錯 | [utils.py](../apps/notifications/utils.py) |
-| `LINE_GROUP_ID` | 推播的目標群組 | 同上（缺任一就跳過）| [utils.py](../apps/notifications/utils.py) |
+| `LINE_GROUP_ID_MEMBERS` | 團員群（排練異動、公開／團員限定公告）| 沿用 `LINE_GROUP_ID`；兩個都沒有就跳過 | [utils.py](../apps/notifications/utils.py) |
+| `LINE_GROUP_ID_OFFICERS` | 幹部群（幹部限定公告）| 跳過幹部限定的推播（**不會**改送團員群）| [utils.py](../apps/notifications/utils.py) |
+| `LINE_GROUP_ID` | 舊設定（分群前唯一的群組）| 等同團員群，保留相容 | [utils.py](../apps/notifications/utils.py) |
+| `LINE_CHANNEL_SECRET` | webhook 驗簽章（取得群組 ID 用）| webhook 回 404、功能關閉 | [views.py](../apps/notifications/views.py) |
 | `EMAIL_HOST_USER` | SMTP 帳號 | 自動改用 console backend，信印在終端機 | [settings.py](../config/settings.py) |
 | `EMAIL_HOST_PASSWORD` | SMTP 密碼 | 同上（缺任一就走 console）| [settings.py](../config/settings.py) |
 | `DJANGO_FIELD_ENCRYPTION_KEY` | 敏感個資欄位（出生年月日／住址／證號）的加解密金鑰 | 退回 dev 預設金鑰（本機能跑，但與正式站金鑰不同）| [settings.py](../config/settings.py) / [fields.py](../apps/accounts/fields.py) |
@@ -163,16 +166,20 @@ DB_PORT=5432
    - 在該 Provider 下建立一個 **Messaging API** channel
    - 進入該 channel 設定頁的「Messaging API」分頁，簽發 **Channel access token（long-lived）**
 
-2. **取得 `LINE_GROUP_ID`**
-   - 用該 channel 的 QR Code 把 Bot 加為好友，並邀請進目標 LINE 群組
-   - LINE 沒有介面可直接查群組 ID，需暫時架一個 webhook 端點（如 [ngrok](https://ngrok.com/) 轉發），在該 channel 設定 webhook URL 並開啟
-   - 在群組裡發一則訊息觸發 webhook，從 payload 讀出 `events[0].source.groupId`
-   - 取得後可關閉 webhook，設定值本身長期有效
+2. **取得群組 ID（`LINE_GROUP_ID_MEMBERS`／`LINE_GROUP_ID_OFFICERS`）**
+   - 用該 channel 的 QR Code 把 Bot 加為好友，並邀請進團員群與幹部群
+   - LINE 沒有介面可直接查群組 ID，要靠 webhook。網站內建一個：`/notifications/line/webhook/`
+     1. 「Basic settings」分頁複製 **Channel secret**，填進 `.env` 的 `LINE_CHANNEL_SECRET`，重啟服務
+     2. 「Messaging API」分頁的 Webhook URL 填 `https://<正式站網址>/notifications/line/webhook/`，按 Verify（應顯示 Success），開啟「Use webhook」
+     3. 到各群組隨便發一句話，`logs\web.log` 會出現 `LINE webhook: message from groupId=C...`，分別填進 `.env`
+   - 取得後可關掉「Use webhook」，群組 ID 長期有效；webhook 只記群組 ID，不回覆、不存訊息內容
+   - 本機沒有對外網址時，仍可用 [ngrok](https://ngrok.com/) 轉發到本機 runserver 達到同樣效果
 
 3. **填入 `.env`**：
    ```
    LINE_CHANNEL_ACCESS_TOKEN=<你的 token>
-   LINE_GROUP_ID=<你的群組 ID>
+   LINE_GROUP_ID_MEMBERS=<團員群 ID>
+   LINE_GROUP_ID_OFFICERS=<幹部群 ID>
    ```
 
 4. **驗證**（重啟 runserver 後執行，會實際推一則測試訊息）：

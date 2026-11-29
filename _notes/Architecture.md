@@ -702,7 +702,7 @@ FJCWO-Web/
 │   ├── scores/             # 樂譜庫存、對外交換
 │   ├── assets/             # 公用財產、借用、樂器保養
 │   ├── finance/            # 財務管理
-│   ├── notifications/      # LINE Bot 通知
+│   ├── notifications/      # LINE Bot 通知（團員群／幹部群分群推播、取群組 ID 的 webhook）
 │   ├── meetings/           # 會議紀錄、AI 摘要
 │   ├── announcements/      # 公告
 │   └── public/             # 公開頁面、場地主檔

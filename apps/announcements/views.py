@@ -3,7 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
-from apps.notifications.utils import push_line_message
+from apps.notifications.utils import MEMBERS, OFFICERS, push_line_message
 
 from .models import Announcement
 from .richtext import clean_content, plain_text, render_content
@@ -187,6 +187,7 @@ def announcement_publish(request, pk):
         announcement.published_at = timezone.now()
         announcement.save()
         messages.success(request, f'公告《{announcement.title}》已發布。')
-        if announcement.visibility != announcement.Visibility.OFFICER_ONLY:
-            push_line_message(f'📢 新公告：{announcement.title}\n請登入系統查看詳情。')
+        # 幹部限定 → 幹部群；公開、團員限定 → 團員群（幹部也在團員群，不重複送）
+        audience = OFFICERS if announcement.visibility == announcement.Visibility.OFFICER_ONLY else MEMBERS
+        push_line_message(f'📢 新公告：{announcement.title}\n請登入系統查看詳情。', audience=audience)
     return redirect('announcements:announcement_manage')
