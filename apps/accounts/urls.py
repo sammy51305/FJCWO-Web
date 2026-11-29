@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import google_auth, views
+from . import google_auth, password_reset, views
 
 app_name = 'accounts'
 
@@ -13,6 +13,13 @@ urlpatterns = [
     path('logout/', views.logout_view, name='logout'),
     path('profile/', views.profile_view, name='profile'),
     path('password/change/', views.change_password_view, name='change_password'),
+    # 忘記密碼（未登入）：寄重設連結 → 點連結設定新密碼，見 password_reset.py
+    path('password/reset/', password_reset.ForgotPasswordView.as_view(), name='password_reset'),
+    path('password/reset/sent/', password_reset.ForgotPasswordSentView.as_view(), name='password_reset_sent'),
+    path('password/reset/<uidb64>/<token>/', password_reset.ResetPasswordConfirmView.as_view(),
+         name='password_reset_confirm'),
+    path('password/reset/done/', password_reset.ResetPasswordCompleteView.as_view(),
+         name='password_reset_complete'),
     path('directory/', views.member_directory, name='member_directory'),
     path('directory/report/', views.member_directory_report, name='member_directory_report'),
     path('directory/create/', views.member_create, name='member_create'),
