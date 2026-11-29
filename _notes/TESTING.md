@@ -2,7 +2,7 @@
 
 本文件說明如何執行測試、目前的測試覆蓋範圍，以及新增測試的慣例。
 
-> 最後更新：2026-11-29（共 718 個測試；登入頁「忘記密碼」寄重設連結 `ForgotPasswordTest`；單場排練點名表、簽到後不再顯示「我要簽到」`RehearsalRollCallTest`）；2026-11-22（登入失敗 5 次鎖 15 分鐘 `LoginThrottleTest`、登入頁顯示錯誤訊息）；2026-11-20（共 695 個測試；幹部代登記團費可選現金／轉帳、記末五碼 `FeeEditTest`）；2026-11-20（共 689 個測試；入團申請擋下已有帳號的 Email、比對不分大小寫 `RegistrationTest`）；2026-11-20（共 686 個測試；團費登記可選一般／學生團費 `FeeEditTierTest`、後台改團費同步收入與補登指令 `FeeIncomeBackfillTest`）；2026-11-20（共 675 個測試；公告內容改用 Quill 格式化文字、HTML 白名單過濾 `AnnouncementRichTextTest`）；2026-11-19（共 666 個測試；關於百韻「人物介紹」排版與公開照片路徑 `AboutProfileSectionTest`）；2026-11-18（收支分類補上試算表預算項目、匯入改依分類名稱對照；幹部重設團員臨時密碼 `MemberResetPasswordTest`）；2026-11-16（登入閒置 8 小時逾時 `SessionTimeoutTest`）；2026-11-13（入團申請審核列表改依狀態排序（待審核→已核准→已拒絕）；新增「我的簽到記錄」頁 `PracticeMenuTest`；收款 QR Code 換圖刪舊檔、/media/ 需登入 `PaymentConfigTest`）；2026-11-12（團員撤銷請假、我的請假頁直接列近期排練 `LeaveCancelAndEntryTest`；帳號密碼信附登入網址 `TempPasswordEmailTest`）；2026-11-10（新增 Google 帳號登入與綁定 `GoogleLoginTest`、`<td>` 不可加 d-flex 的模板檢查）；2026-11-08（收支分類改為資料表，試算表匯入補場地、演出、幹部借款、先墊付）
+> 最後更新：2026-11-29（共 724 個測試；CSRF 驗證失敗改為友善處理、登入頁不快取 `CsrfFailureTest`；登入頁「忘記密碼」寄重設連結 `ForgotPasswordTest`；單場排練點名表、簽到後不再顯示「我要簽到」`RehearsalRollCallTest`）；2026-11-22（登入失敗 5 次鎖 15 分鐘 `LoginThrottleTest`、登入頁顯示錯誤訊息）；2026-11-20（共 695 個測試；幹部代登記團費可選現金／轉帳、記末五碼 `FeeEditTest`）；2026-11-20（共 689 個測試；入團申請擋下已有帳號的 Email、比對不分大小寫 `RegistrationTest`）；2026-11-20（共 686 個測試；團費登記可選一般／學生團費 `FeeEditTierTest`、後台改團費同步收入與補登指令 `FeeIncomeBackfillTest`）；2026-11-20（共 675 個測試；公告內容改用 Quill 格式化文字、HTML 白名單過濾 `AnnouncementRichTextTest`）；2026-11-19（共 666 個測試；關於百韻「人物介紹」排版與公開照片路徑 `AboutProfileSectionTest`）；2026-11-18（收支分類補上試算表預算項目、匯入改依分類名稱對照；幹部重設團員臨時密碼 `MemberResetPasswordTest`）；2026-11-16（登入閒置 8 小時逾時 `SessionTimeoutTest`）；2026-11-13（入團申請審核列表改依狀態排序（待審核→已核准→已拒絕）；新增「我的簽到記錄」頁 `PracticeMenuTest`；收款 QR Code 換圖刪舊檔、/media/ 需登入 `PaymentConfigTest`）；2026-11-12（團員撤銷請假、我的請假頁直接列近期排練 `LeaveCancelAndEntryTest`；帳號密碼信附登入網址 `TempPasswordEmailTest`）；2026-11-10（新增 Google 帳號登入與綁定 `GoogleLoginTest`、`<td>` 不可加 d-flex 的模板檢查）；2026-11-08（收支分類改為資料表，試算表匯入補場地、演出、幹部借款、先墊付）
 
 ---
 
@@ -90,9 +90,9 @@ python manage.py test --noinput
 
 ## 目前測試總覽
 
-共 **718 個測試**，分布在 8 個 app。
+共 **724 個測試**，分布在 8 個 app。
 
-> 2026-11-29 排練點名表、忘記密碼：以 **SQLite 暫時設定**各自跑全站通過（合併後共 718 個，尚待重跑）；尚待在 PostgreSQL 上跑一次全站確認。
+> 2026-11-29 排練點名表、忘記密碼、CSRF 友善處理三者合併後：以 **SQLite 暫時設定**跑全站 724 個全數通過；尚待在 PostgreSQL 上跑一次全站確認。
 
 > 2026-11-22 登入失敗次數限制：以 **SQLite 暫時設定**跑全站 702 個全數通過；尚待在 PostgreSQL 上跑一次全站確認。
 > 2026-11-20 幹部代登記團費記末五碼：以 **SQLite 暫時設定**跑全站 695 個全數通過；尚待在 PostgreSQL 上跑一次全站確認。
@@ -103,7 +103,7 @@ python manage.py test --noinput
 > 最近一次全站測試：2026-11-08 執行 `python manage.py test`（收支分類改為資料表、試算表匯入補場地／演出／幹部借款／先墊付），**595/595 全數通過、無 regression**（System check 亦無問題）。
 > 2026-11-10 Google 登入：在**無 PostgreSQL 帳密的機器上改用 SQLite 暫時設定**跑全站 614 個（不含最後補的槍手案例）全數通過、`GoogleLoginTest` 20/20 通過；尚待在 PostgreSQL 上跑一次全站確認。
 
-### `apps/accounts/tests.py`（221 個）
+### `apps/accounts/tests.py`（227 個）
 
 | Class | 測試內容 |
 |-------|---------|
@@ -116,6 +116,7 @@ python manage.py test --noinput
 | `MemberDirectoryTest` | 通訊錄存取控制、電話/email 可見性（member vs officer）、admin 不顯示、依姓名搜尋、預設隱藏已退團、status=inactive 篩選、一般團員無法使用狀態篩選 |
 | `MemberEditTest` | 存取控制（未登入/他人/幹部）、GET 預先帶入既有資料、POST 更新成功、幹部可升級為幹部角色、一般幹部不可授予管理員角色（僅管理員本身可以）、404 |
 | `ForgotPasswordTest` | 忘記密碼：登入頁有連結且不需登入、Email 不分大小寫比對、信裡有 `SITE_URL` 開頭的連結與帳號且寄信時密碼還沒改、查無 Email 畫面一樣但不寄、槍手與已退團不寄、同一 Email 一小時最多 3 封、點連結設定新密碼（清掉強制改密碼、解除登入鎖定、可用新密碼登入、連結用過即失效）、亂改的連結顯示失效、寄信失敗不會 500 |
+| `CsrfFailureTest` | CSRF 驗證失敗：登入頁帶 `no-store` 不被快取、舊登入頁送出導回新登入頁（保留 `next`）並提示且沒有登入、已登入時舊登入頁送出直接放行、外站 `next` 不跟著跳、其他表單維持 403 顯示中文說明且資料沒被改、帶正確 CSRF 碼的正常登入不受影響 |
 | `MemberResetPasswordTest` | 幹部重設臨時密碼：舊密碼失效＋強制改密碼＋寄信、畫面顯示的密碼即新密碼（寄信成功／失敗／無 Email 都顯示）、對方既有 session 失效、新密碼可登入並被導去改密碼、GET 不重設、一般團員／未登入無權；**拒絕**：自己、槍手、已退團、一般幹部重設幹部或管理員、管理員重設管理員或 superuser；管理員可重設幹部；通訊錄僅幹部看得到按鈕 |
 | `MemberStatusTest` | 幹部可退團／恢復、退團不刪除資料、不能將自己標記退團、一般團員無法操作他人狀態 |
 | `RegistrationImportTest` | #11 批次匯入：存取控制、匯入建立待審紀錄（不建帳號不寄信）、樂器別名對照、對不上的樂器留空並報告、多種日期格式、**缺 Email／缺姓名／檔內重複／已有帳號／已有申請一律列出原因**、重複匯入冪等、缺必要欄位整份拒絕、空白列略過；批次核准建帳號寄信、敏感欄位帶入、一筆失敗不影響其他筆、未勾選有提示、限幹部 |

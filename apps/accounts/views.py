@@ -10,10 +10,12 @@ from django.core.paginator import Paginator
 from django.db.models import Case, IntegerField, Q, Value, When
 from django.db.models.deletion import Collector, ProtectedError
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import get_random_string
 from django.utils.dateparse import parse_date
-from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
+from django.views.decorators.cache import never_cache
 
 from .forms import BootstrapAuthenticationForm, ProfileForm
 from .google_auth import google_login_enabled
@@ -165,22 +167,51 @@ def _create_member_with_temp_password(
     return user, username, password, email_sent
 
 
+def _safe_next(request, default='/'):
+    next_url = request.GET.get('next') or default
+    if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()},
+                                           require_https=request.is_secure()):
+        next_url = default
+    return next_url
+
+
+# never_cache：登入頁不能被瀏覽器快取。按「上一頁」回到快取的舊登入頁再送出，表單裡的 CSRF 碼
+# 早在登入成功時就換掉了，會被擋成 403（2026-11-29 正式站實際發生，見 csrf_failure）。
+@never_cache
 def login_view(request):
     if request.user.is_authenticated:
-        return redirect('/')
+        return redirect(_safe_next(request))
 
     form = BootstrapAuthenticationForm(request, data=request.POST or None)
     if request.method == 'POST' and form.is_valid():
         login(request, form.get_user())
-        next_url = request.GET.get('next', '/')
-        if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
-            next_url = '/'
-        return redirect(next_url)
+        return redirect(_safe_next(request))
 
     return render(request, 'registration/login.html', {
         'form': form,
         'google_login_enabled': google_login_enabled(),
     })
+
+
+def csrf_failure(request, reason=''):
+    """CSRF 驗證失敗（settings.CSRF_FAILURE_VIEW）：不顯示 Django 那頁「禁止 (403) CSRF 驗證失敗」。
+
+    幾乎都是「頁面放太久、或用了舊頁面」：表單裡的 CSRF 碼在登入成功時就會換掉，
+    另一個分頁、上一頁、手機切回來還停在舊頁面時送出，就對不上。原因已由 Django 記在 log
+    （django.security.csrf），這裡只負責讓人知道怎麼繼續：
+    - 送出的是登入表單：已經登入（多半是另一個分頁先登入了）就直接放行到目的頁；
+      還沒登入就導回一張新的登入頁，請他再按一次。這兩種都不會改到任何資料，可以安全重導。
+    - 其他表單：不能替他重送（不知道內容是否該送），顯示中文說明與返回連結，狀態碼維持 403。
+    """
+    if request.path == reverse('accounts:login'):
+        if request.user.is_authenticated:
+            return redirect(_safe_next(request))
+        messages.warning(request, '登入頁已過期（可能停留太久或開了多個分頁），請再登入一次。')
+        target = reverse('accounts:login')
+        if request.GET.get('next'):
+            target += '?' + urlencode({'next': _safe_next(request)})
+        return redirect(target)
+    return render(request, 'csrf_failure.html', status=403)
 
 
 def logout_view(request):
