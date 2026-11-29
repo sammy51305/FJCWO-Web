@@ -87,6 +87,9 @@ def index(request):
         # （2026-09-19 回饋：「找不到簽到按鈕或 QR code」）。
         qr_token = getattr(rehearsal, 'qr_token', None) if rehearsal else None
         context['checkin_token'] = qr_token.token if qr_token and qr_token.is_valid() else None
+        # 已簽到就不再顯示「我要簽到」：QR Code 有效不代表這個人還沒簽（2026-11 回饋）
+        from apps.events.views import my_checkin
+        context['my_checkin'] = my_checkin(rehearsal, request.user)
         # 下載音樂會譜：尚未結束、未取消的演出（最近的 3 場），各連到依樂器篩選的分譜下載頁
         from apps.events.models import PerformanceEvent
         context['download_events'] = list(
@@ -143,6 +146,10 @@ def index(request):
             context['pending_fees_count'] = MembershipFee.objects.filter(
                 status=MembershipFee.Status.REPORTED
             ).count()
+            # 首頁下方：這場（今天或下次）排練的即時點名表，依樂器列出出席／請假／待審核／缺席／未簽到
+            if rehearsal:
+                from apps.events.roll_call import build_roll_call
+                context['roll_call'] = build_roll_call(rehearsal)
     return render(request, 'public/index.html', context)
 
 

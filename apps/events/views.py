@@ -19,6 +19,7 @@ from apps.notifications.utils import fmt_dt, push_line_message
 from apps.public.models import Venue
 from apps.scores.models import Score, normalize_drive_url, validate_drive_url
 
+from .roll_call import build_roll_call
 from .models import (
     EventPartFolder, LeaveRequest, PerformanceAttendance, PerformanceEvent,
     Rehearsal, RehearsalAttendance, RehearsalQRToken, Setlist,
@@ -80,6 +81,34 @@ def rehearsal_detail(request, pk):
         'rehearsal': rehearsal,
         'now': timezone.now(),
         'checkin_token': qr_token.token if qr_token and qr_token.is_valid() else None,
+        'my_checkin': my_checkin(rehearsal, request.user),
+    })
+
+
+def my_checkin(rehearsal, user):
+    """這個人在這場排練已簽到的出席紀錄，沒簽到回傳 None。
+
+    首頁與排練詳情頁用來決定顯示「我要簽到」按鈕還是「已簽到」：
+    QR Code 還有效不代表這個人還沒簽（2026-11 回饋：簽到後按鈕還在）。
+    """
+    if rehearsal is None:
+        return None
+    return RehearsalAttendance.objects.filter(
+        rehearsal=rehearsal, member=user, status=RehearsalAttendance.Status.PRESENT,
+    ).first()
+
+
+@login_required
+def rehearsal_roll_call(request, pk):
+    """單場排練點名表（幹部）：依樂器列出出席／請假／待審核／缺席／未簽到，見 roll_call.py。"""
+    rehearsal = get_object_or_404(Rehearsal.objects.select_related('event', 'venue'), pk=pk)
+    if not request.user.is_officer:
+        messages.error(request, '權限不足。')
+        return redirect('events:rehearsal_detail', pk=pk)
+    return render(request, 'events/rehearsal_roll_call.html', {
+        'rehearsal': rehearsal,
+        'roll_call': build_roll_call(rehearsal),
+        'now': timezone.now(),
     })
 
 

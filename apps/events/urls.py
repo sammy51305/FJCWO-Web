@@ -16,6 +16,7 @@ urlpatterns = [
     path('checkin/mine/', views.my_checkins, name='my_checkins'),
     path('rehearsal/<int:pk>/', views.rehearsal_detail, name='rehearsal_detail'),
     path('rehearsal/<int:pk>/edit/', views.rehearsal_edit, name='rehearsal_edit'),
+    path('rehearsal/<int:pk>/roll-call/', views.rehearsal_roll_call, name='rehearsal_roll_call'),
     path('rehearsal/<int:rehearsal_pk>/leave/', views.leave_request_create, name='leave_request_create'),
     path('leave/mine/', views.my_leave_requests, name='my_leave_requests'),
     path('leave/review/', views.leave_review_list, name='leave_review_list'),

@@ -49,7 +49,11 @@
 {% endif %}
 
 <div class="mt-4 d-flex gap-2 flex-wrap">
-  {% if checkin_token %}
+  {% if my_checkin %}
+  <span class="btn btn-sm btn-outline-success disabled" aria-disabled="true">
+    <i class="bi bi-check-circle"></i> 已簽到{% if my_checkin.checked_in_at %} {{ my_checkin.checked_in_at|time:"H:i" }}{% endif %}
+  </span>
+  {% elif checkin_token %}
   <a href="{% url 'events:qr_checkin' checkin_token %}" class="btn btn-success btn-sm">
     <i class="bi bi-qr-code-scan"></i> 我要簽到
   </a>
@@ -69,6 +73,9 @@
   </span>
   {% endif %}
   {% if user.is_officer %}
+  <a href="{% url 'events:rehearsal_roll_call' rehearsal.pk %}" class="btn btn-outline-primary btn-sm">
+    <i class="bi bi-people"></i> 點名表
+  </a>
   <a href="{% url 'events:qr_manage' rehearsal.pk %}" class="btn btn-outline-primary btn-sm">
     <i class="bi bi-qr-code-scan"></i> QR 簽到管理
   </a>
