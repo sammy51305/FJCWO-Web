@@ -39,10 +39,11 @@
 - **留在 Windows 10 專業版**，走 DEPLOY-WINDOWS.md 第 3～9 節（Windows 原生），不重灌、不用 VM、不以繞過檢查的方式裝 Windows 11。
 - 因系統無安全性更新，補強：不開任何對外 port（只走 Tunnel／Funnel）、PostgreSQL 只聽 localhost、Defender 保持開啟、瀏覽器與其他軟體不在這台日常使用；長期仍應換到有支援的系統（Ubuntu 或支援 Win11 的硬體）。
 - 2026-11-10：取代 ZenBook 成為正式站；**專用 server，不是日常開發機**。正式站程式碼照 DEPLOY 放 `C:\FJCWO-Web`。
-- **不開 BitLocker**（無 TPM；不用開機密碼，以免停電／更新後卡在解鎖畫面、網站無法自動恢復）。DEPLOY 第 11 節「BitLocker 已開」為**有意接受的例外**。補強：Windows 強密碼＋自動鎖定、備份檔一律加密後才存（外接硬碟與雲端皆同）、`.env` 另存密碼管理器。之後可加裝實體 TPM 模組再開。
+- **不開 BitLocker**（無 TPM；不用開機密碼，以免停電／更新後卡在解鎖畫面、網站無法自動恢復）。DEPLOY 第 11 節「BitLocker 已開」為**有意接受的例外**。補強：Windows 強密碼＋自動鎖定、備份檔一律加密後才存（本地與雲端皆同）、`.env` 另存密碼管理器。之後可加裝實體 TPM 模組再開。
 - 異地備份：**Google Drive**（加密後上傳）。
 - 對外連線：**Tailscale Funnel**（免費、免網域；2026-11-10 由 Cloudflare Tunnel 改定）。日後想要自訂網址再換 Tunnel，只需改 `.env` 網域設定。Tailscale 同時當遠端維護通道。
-- 本地備份：**USB 外接硬碟**（常插不拔）。
+- 本地備份：~~USB 外接硬碟~~ → **2026-12-04 改放 `C:\FJCWO-Backup`**（外接硬碟拔掉不用）。本地＋Google Drive 兩份；C 槽整顆壞掉時只剩雲端那份，為有意接受的取捨。
+  - 當天事故：外接硬碟拔掉後，04:00 的異地備份照舊版「本地沒有就刪」把雲端 `FJCWO-Backup` 清空（檔案在 Google Drive 垃圾桶）。已修：來源不在或為空就停下寄信，雲端只刪超過 30 天的檔。
 
 ### 待使用者回答
 

@@ -1532,3 +1532,63 @@ class ImportSheetCommandTest(TestCase):
         wb.save(path)
         with self.assertRaises(CommandError):
             call_command('import_sheet', path, '--operator', 'sheet_officer', stdout=io.StringIO())
+
+
+class OffsiteBackupSafetyTest(TestCase):
+    """異地備份（scripts/backup.py offsite）：本地來源不見時不能誤刪雲端，雲端只刪超過保留天數的舊檔（2026-12-04 事故）"""
+
+    def setUp(self):
+        import argparse
+        import importlib.util
+        import os
+        from unittest.mock import patch
+
+        spec = importlib.util.spec_from_file_location(
+            'fjcwo_backup', Path(settings.BASE_DIR) / 'scripts' / 'backup.py')
+        self.backup = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.backup)
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.src, self.dest = root / 'local', root / 'cloud' / 'FJCWO-Backup'
+        self.src.mkdir()
+        self.dest.mkdir(parents=True)
+        self.os = os
+        self.args = lambda: argparse.Namespace(src=str(self.src), dest=str(self.dest), keep_days=30)
+        notify = patch.object(self.backup, 'notify_failure')
+        self.notify = notify.start()
+        self.addCleanup(notify.stop)
+        self.addCleanup(self.tmp.cleanup)
+
+    def _file(self, folder, name, days_old=0):
+        p = folder / name
+        p.write_bytes(b'x')
+        t = (dt.datetime.now() - dt.timedelta(days=days_old)).timestamp()
+        self.os.utime(p, (t, t))
+        return p
+
+    def _run(self):
+        return self.backup.cmd_offsite(self.args(), Path('.'), {})
+
+    def test_missing_source_keeps_cloud_and_notifies(self):
+        """本地資料夾不見（外接硬碟拔掉）：雲端一份都不刪，回傳失敗並寄信"""
+        cloud = self._file(self.dest, 'fjcwo_20261201_031500.fjbk')
+        self.src.rmdir()
+        self.assertEqual(self._run(), 1)
+        self.assertTrue(cloud.exists())
+        self.notify.assert_called_once()
+
+    def test_empty_source_keeps_cloud(self):
+        """本地資料夾是空的：同樣不刪雲端"""
+        cloud = self._file(self.dest, 'fjcwo_20261201_031500.fjbk')
+        self.assertEqual(self._run(), 1)
+        self.assertTrue(cloud.exists())
+
+    def test_copies_new_and_prunes_only_old(self):
+        """複製本地新檔；雲端只刪本地沒有且超過 30 天的，較新的保留"""
+        self._file(self.src, 'fjcwo_20261204_031500.fjbk')
+        recent = self._file(self.dest, 'fjcwo_20261120_031500.fjbk', days_old=14)
+        old = self._file(self.dest, 'fjcwo_20261020_031500.fjbk', days_old=45)
+        self.assertEqual(self._run(), 0)
+        self.assertTrue((self.dest / 'fjcwo_20261204_031500.fjbk').exists())
+        self.assertTrue(recent.exists())
+        self.assertFalse(old.exists())

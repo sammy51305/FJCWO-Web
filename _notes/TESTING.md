@@ -2,7 +2,7 @@
 
 本文件說明如何執行測試、目前的測試覆蓋範圍，以及新增測試的慣例。
 
-> 最後更新：2026-12-04（共 736 個測試；幹部／管理員補點名 `RehearsalRollCallEditTest`）；2026-11-30（共 729 個測試；團費收繳狀況可搜尋姓名、依樂器與狀態篩選 `MembershipFeeReportTest`）；2026-11-30（共 727 個測試；團員首頁與排練詳情顯示「這場誰會來」`RehearsalRollCallTest`）；2026-11-29（共 724 個測試；CSRF 驗證失敗改為友善處理、登入頁不快取 `CsrfFailureTest`；登入頁「忘記密碼」寄重設連結 `ForgotPasswordTest`；單場排練點名表、簽到後不再顯示「我要簽到」`RehearsalRollCallTest`）；2026-11-22（登入失敗 5 次鎖 15 分鐘 `LoginThrottleTest`、登入頁顯示錯誤訊息）；2026-11-20（共 695 個測試；幹部代登記團費可選現金／轉帳、記末五碼 `FeeEditTest`）；2026-11-20（共 689 個測試；入團申請擋下已有帳號的 Email、比對不分大小寫 `RegistrationTest`）；2026-11-20（共 686 個測試；團費登記可選一般／學生團費 `FeeEditTierTest`、後台改團費同步收入與補登指令 `FeeIncomeBackfillTest`）；2026-11-20（共 675 個測試；公告內容改用 Quill 格式化文字、HTML 白名單過濾 `AnnouncementRichTextTest`）；2026-11-19（共 666 個測試；關於百韻「人物介紹」排版與公開照片路徑 `AboutProfileSectionTest`）；2026-11-18（收支分類補上試算表預算項目、匯入改依分類名稱對照；幹部重設團員臨時密碼 `MemberResetPasswordTest`）；2026-11-16（登入閒置 8 小時逾時 `SessionTimeoutTest`）；2026-11-13（入團申請審核列表改依狀態排序（待審核→已核准→已拒絕）；新增「我的簽到記錄」頁 `PracticeMenuTest`；收款 QR Code 換圖刪舊檔、/media/ 需登入 `PaymentConfigTest`）；2026-11-12（團員撤銷請假、我的請假頁直接列近期排練 `LeaveCancelAndEntryTest`；帳號密碼信附登入網址 `TempPasswordEmailTest`）；2026-11-10（新增 Google 帳號登入與綁定 `GoogleLoginTest`、`<td>` 不可加 d-flex 的模板檢查）；2026-11-08（收支分類改為資料表，試算表匯入補場地、演出、幹部借款、先墊付）
+> 最後更新：2026-12-04（共 739 個測試；異地備份來源不見時不誤刪雲端 `OffsiteBackupSafetyTest`）；2026-12-04（共 736 個測試；幹部／管理員補點名 `RehearsalRollCallEditTest`）；2026-11-30（共 729 個測試；團費收繳狀況可搜尋姓名、依樂器與狀態篩選 `MembershipFeeReportTest`）；2026-11-30（共 727 個測試；團員首頁與排練詳情顯示「這場誰會來」`RehearsalRollCallTest`）；2026-11-29（共 724 個測試；CSRF 驗證失敗改為友善處理、登入頁不快取 `CsrfFailureTest`；登入頁「忘記密碼」寄重設連結 `ForgotPasswordTest`；單場排練點名表、簽到後不再顯示「我要簽到」`RehearsalRollCallTest`）；2026-11-22（登入失敗 5 次鎖 15 分鐘 `LoginThrottleTest`、登入頁顯示錯誤訊息）；2026-11-20（共 695 個測試；幹部代登記團費可選現金／轉帳、記末五碼 `FeeEditTest`）；2026-11-20（共 689 個測試；入團申請擋下已有帳號的 Email、比對不分大小寫 `RegistrationTest`）；2026-11-20（共 686 個測試；團費登記可選一般／學生團費 `FeeEditTierTest`、後台改團費同步收入與補登指令 `FeeIncomeBackfillTest`）；2026-11-20（共 675 個測試；公告內容改用 Quill 格式化文字、HTML 白名單過濾 `AnnouncementRichTextTest`）；2026-11-19（共 666 個測試；關於百韻「人物介紹」排版與公開照片路徑 `AboutProfileSectionTest`）；2026-11-18（收支分類補上試算表預算項目、匯入改依分類名稱對照；幹部重設團員臨時密碼 `MemberResetPasswordTest`）；2026-11-16（登入閒置 8 小時逾時 `SessionTimeoutTest`）；2026-11-13（入團申請審核列表改依狀態排序（待審核→已核准→已拒絕）；新增「我的簽到記錄」頁 `PracticeMenuTest`；收款 QR Code 換圖刪舊檔、/media/ 需登入 `PaymentConfigTest`）；2026-11-12（團員撤銷請假、我的請假頁直接列近期排練 `LeaveCancelAndEntryTest`；帳號密碼信附登入網址 `TempPasswordEmailTest`）；2026-11-10（新增 Google 帳號登入與綁定 `GoogleLoginTest`、`<td>` 不可加 d-flex 的模板檢查）；2026-11-08（收支分類改為資料表，試算表匯入補場地、演出、幹部借款、先墊付）
 
 ---
 
@@ -90,7 +90,7 @@ python manage.py test --noinput
 
 ## 目前測試總覽
 
-共 **736 個測試**，分布在 8 個 app。
+共 **739 個測試**，分布在 8 個 app。
 
 > 2026-12-04 補點名：以 **SQLite 暫時設定**跑全站 736 個全數通過；尚待在 PostgreSQL 上跑一次全站確認。
 
@@ -216,7 +216,7 @@ python manage.py test --noinput
 |-------|---------|
 | `PushLineMessageTest` | credentials 齊全時發出 API 請求、TOKEN 缺少時略過、GROUP_ID 缺少時略過、API 失敗時 silent fail |
 
-### `apps/public/tests.py`（98 個）
+### `apps/public/tests.py`（101 個）
 
 | Class | 測試內容 |
 |-------|---------|
@@ -234,6 +234,7 @@ python manage.py test --noinput
 | `TemplateTableCellFlexTest` | 全掃 `templates/`，禁止 `<td>` 直接加 `d-flex`——儲存格變成 flex 容器就不再是 table-cell，不會撐滿列高、垂直置中，框線對不齊、按鈕被擠成兩行（2026-11-10 排練時間表操作欄跑版，同時修掉團費期別、團費收繳狀況兩處）；要包一層 `<div class="d-flex">` |
 | `ImportSheetCommandTest` | 團練紀錄試算表匯入（`import_sheet`）：支出項目依分類名稱對照（幹部新建的同名分類自動對上、「樂譜」別名樂譜費、停用分類歸其他並報告）、試跑不寫入、名冊只替沒帳號者建待審入團申請（Email 不分大小寫、不直接建帳號、缺 Email 列入報告）、排練預設時間與自動接續次數、「場地」「演出活動」分頁自動建立系統沒有的場地與演出（同名已存在不覆蓋、類別或日期不一致只報告、類別／類型／狀態不認得或演出場地不存在時報告不建立）、演出活動或場地找不到時報告不建立、出席矩陣寫入且核准請假同步出席為請假、尚未點名的日期欄不報錯、還沒帳號的人略過並提示、已繳團費產生收支明細收入、狀態空白的團費列不匯入、學生團費沒填實收時取試算表的應繳金額（不被期別金額蓋掉）、支出紀錄轉為收支明細支出（分類對照、描述保留項目、相同支出各建一筆、未勾選勾選框的空白列略過）、幹部先墊付另記「幹部代墊／借款」收入且已歸墊再記歸還支出（可選的「歸墊日期」欄、重跑不重複、未知項目「創團行政費」認得）、幹部借款（借入記收入、還款記支出、右側統計欄不混進資料、沒日期的列報告、重跑不重複）、離團且沒帳號者不建入團申請、名冊勾「學生」標到已有帳號、團費期別「學生團費」帶入期別、重跑不產生重複、`--operator` 必須是幹部、欄位標題被改過整份拒絕 |
 | `DemoCommandTest` | demo 資料指令（`seed_demo` / `clear_demo`）：建立展示資料、重複執行不產生重複資料、`clear_demo` 完整清除且刪除順序能通過各處 PROTECT、只刪 demo 資料不動主檔與非 demo 帳號、`--dry-run` 不改動資料庫 |
+| `OffsiteBackupSafetyTest` | `scripts/backup.py offsite`：本地備份資料夾不存在或為空時一份雲端都不刪、回傳失敗並寄信；正常時複製新檔、雲端只刪本地沒有且超過 30 天的舊檔（較新的保留）|
 
 ---
 
