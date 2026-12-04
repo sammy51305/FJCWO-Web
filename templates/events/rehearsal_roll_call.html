@@ -21,7 +21,12 @@
     </p>
     <p class="text-muted small mb-0">即時狀態，更新於 {{ now|date:"H:i" }}</p>
   </div>
-  <div class="d-flex gap-2 d-print-none">
+  <div class="d-flex flex-wrap gap-2 d-print-none">
+    {% if rehearsal.date <= now %}
+    <a href="{% url 'events:rehearsal_roll_call_edit' rehearsal.pk %}" class="btn btn-primary btn-sm">
+      <i class="bi bi-pencil-square"></i> 補點名
+    </a>
+    {% endif %}
     <a href="{% url 'events:rehearsal_roll_call' rehearsal.pk %}" class="btn btn-outline-secondary btn-sm">
       <i class="bi bi-arrow-clockwise"></i> 重新整理
     </a>
