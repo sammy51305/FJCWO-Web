@@ -726,6 +726,7 @@ FJCWO-Web/
 ├── scripts/                # Windows 正式站維運（見 DEPLOY-WINDOWS.md）
 │   ├── backup.py           # 加密備份（資料庫＋media）、異地鏡像、驗證、解密
 │   ├── setup-remote.ps1    # 遠端維運一次性設定：SSH（只限 Tailscale）＋授權帳號只能重啟網站服務
+│   ├── set-backup-dest.ps1 # 一次性：本地備份資料夾改路徑（兩個備份排程一起改，舊備份複製過去）
 │   └── update.ps1          # 一鍵更新：備份 → pull → pip → migrate → collectstatic → 重啟服務
 ├── _notes/                 # 開發文件（不進 production）
 │   ├── Architecture.md

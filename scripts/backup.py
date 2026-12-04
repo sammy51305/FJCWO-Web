@@ -4,15 +4,15 @@ FJCWO 正式站備份工具（Windows 主機用，見 _notes/DEPLOY-WINDOWS.md �
 
 用正式站 venv 的 Python 執行（需要 venv 裡的 cryptography、python-dotenv）：
 
-    venv\\Scripts\\python.exe scripts\\backup.py backup  --dest D:\\FJCWO-Backup
-    venv\\Scripts\\python.exe scripts\\backup.py offsite --src D:\\FJCWO-Backup --dest "G:\\我的雲端硬碟\\FJCWO-Backup"
-    venv\\Scripts\\python.exe scripts\\backup.py verify  D:\\FJCWO-Backup\\fjcwo_20261110_031500.fjbk
-    venv\\Scripts\\python.exe scripts\\backup.py decrypt D:\\FJCWO-Backup\\fjcwo_20261110_031500.fjbk C:\\restore
+    venv\\Scripts\\python.exe scripts\\backup.py backup  --dest C:\\FJCWO-Backup
+    venv\\Scripts\\python.exe scripts\\backup.py offsite --src C:\\FJCWO-Backup --dest "G:\\我的雲端硬碟\\FJCWO-Backup"
+    venv\\Scripts\\python.exe scripts\\backup.py verify  C:\\FJCWO-Backup\\fjcwo_20261110_031500.fjbk
+    venv\\Scripts\\python.exe scripts\\backup.py decrypt C:\\FJCWO-Backup\\fjcwo_20261110_031500.fjbk C:\\restore
 
 backup   pg_dump（custom 格式）＋ media/ 打包成 zip，用 .env 的 BACKUP_ENCRYPTION_KEY 以 AES-256-GCM
          加密成一個 .fjbk 檔，刪掉超過保留天數的舊檔。失敗時 exit code 非 0，並嘗試寄信通知。
-offsite  把 .fjbk 鏡像到雲端同步資料夾（Google Drive 電腦版的 G:）。只動 .fjbk，來源沒有的就刪掉，
-         所以雲端的保留天數跟本地一致。G: 只在使用者登入時存在，要用「該使用者、登入時才執行」的排程。
+offsite  把 .fjbk 複製到雲端同步資料夾（Google Drive 電腦版的 G:）。只動 .fjbk；雲端只刪超過保留天數
+         （--keep-days，預設 30）的舊檔。本地資料夾不存在或是空的就停下不動、寄信通知（不會誤刪雲端）。G: 只在使用者登入時存在，要用「該使用者、登入時才執行」的排程。
 verify   解密並用 pg_restore --list 檢查資料庫備份可讀、列出內容摘要（不碰任何資料庫）。
 decrypt  解密並解壓到指定資料夾（還原用：裡面有 db.dump、media/、manifest.json）。
 
@@ -186,23 +186,37 @@ def cmd_backup(args, base: Path, env: dict) -> int:
 
 
 def cmd_offsite(args, base: Path, env: dict) -> int:
+    """把本地的 .fjbk 複製到雲端同步資料夾，雲端只刪「本地已沒有、且超過保留天數」的舊檔。
+
+    2026-12-04 事故：外接硬碟（本地來源）拔掉後，舊版照「本地沒有就刪」把雲端備份全刪了。
+    所以現在：①來源不存在或一份備份都沒有 → 視為異常，什麼都不刪、寄信通知；
+    ②雲端只依檔案時間刪超過 keep_days 的，本地少了檔案不會連帶刪掉雲端較新的那份。
+    """
     src, dest = Path(args.src), Path(args.dest)
+    have = {p.name for p in src.glob(f'{PREFIX}*{EXT}')} if src.is_dir() else set()
+    if not have:
+        err = f'本地備份資料夾 {src} 不存在或沒有任何備份，為免誤刪雲端，這次不做任何事。'
+        log(dest if dest.parent.exists() else src, f'OFFSITE FAIL {err}')
+        notify_failure(env, '[FJCWO] 異地備份失敗',
+                       f'{dt.datetime.now():%Y-%m-%d %H:%M}\n\n{err}\n\n主機：{os.environ.get("COMPUTERNAME")}')
+        return 1
     if not dest.parent.exists():
         log(src, f'OFFSITE SKIP 找不到 {dest.parent}（雲端硬碟沒掛載？使用者沒登入？）')
         return 1
     dest.mkdir(exist_ok=True)
-    have = {p.name for p in src.glob(f'{PREFIX}*{EXT}')}
     copied = removed = 0
     for name in sorted(have):
         target = dest / name
         if not target.exists() or target.stat().st_size != (src / name).stat().st_size:
             shutil.copy2(src / name, target)
             copied += 1
+    cutoff = dt.datetime.now() - dt.timedelta(days=args.keep_days)
     for p in dest.glob(f'{PREFIX}*{EXT}'):
-        if p.name not in have:
+        if p.name not in have and dt.datetime.fromtimestamp(p.stat().st_mtime) < cutoff:
             p.unlink()
             removed += 1
-    log(src, f'OFFSITE OK 複製 {copied}、刪除 {removed}、雲端現有 {len(have)} 份')
+    total = len(list(dest.glob(f'{PREFIX}*{EXT}')))
+    log(src, f'OFFSITE OK 複製 {copied}、刪除 {removed}（超過 {args.keep_days} 天）、雲端現有 {total} 份')
     return 0
 
 
@@ -246,6 +260,7 @@ def main() -> int:
     o = sub.add_parser('offsite')
     o.add_argument('--src', required=True)
     o.add_argument('--dest', required=True)
+    o.add_argument('--keep-days', type=int, default=30)
     v = sub.add_parser('verify')
     v.add_argument('file')
     d = sub.add_parser('decrypt')

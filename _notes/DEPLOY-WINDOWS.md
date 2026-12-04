@@ -334,12 +334,12 @@ C:\nssm\nssm.exe install FJCWO-Web
 
 | 子指令 | 做什麼 |
 |--------|--------|
-| `backup --dest D:\FJCWO-Backup` | `pg_dump -Fc` ＋ `media/` 打包，以 `.env` 的 `BACKUP_ENCRYPTION_KEY` 用 AES-256-GCM 加密成 `fjcwo_日期_時間.fjbk`；保留 30 天；失敗時 exit≠0 並寄信到樂團信箱 |
-| `offsite --src D:\FJCWO-Backup --dest "G:\我的雲端硬碟\FJCWO-Backup"` | 把 `.fjbk` 鏡像到 Google Drive 電腦版的同步資料夾（雲端保留天數跟本地一致）|
+| `backup --dest C:\FJCWO-Backup` | `pg_dump -Fc` ＋ `media/` 打包，以 `.env` 的 `BACKUP_ENCRYPTION_KEY` 用 AES-256-GCM 加密成 `fjcwo_日期_時間.fjbk`；保留 30 天；失敗時 exit≠0 並寄信到樂團信箱 |
+| `offsite --src C:\FJCWO-Backup --dest "G:\我的雲端硬碟\FJCWO-Backup"` | 把 `.fjbk` 複製到 Google Drive 電腦版的同步資料夾；雲端只刪超過 30 天的舊檔。**本地資料夾不存在或是空的就停下、寄信，不動雲端**（2026-12-04 事故：外接硬碟拔掉後舊版照「本地沒有就刪」把雲端備份全刪了）|
 | `verify 檔案` | 解密＋`pg_restore --list`，確認備份可讀（不碰資料庫）|
 | `decrypt 檔案 輸出資料夾` | 解出 `db.dump`、`media\`、`manifest.json`，還原用 |
 
-1. **每日備份到外接硬碟**：工作排程器以 **SYSTEM** 身分每天凌晨跑 `backup`（沒人登入也會跑）。
+1. **每日備份到本地資料夾**（`C:\FJCWO-Backup`；2026-12-04 起不再用外接硬碟，改由 `scripts\set-backup-dest.ps1` 一次改好兩個排程的路徑）：工作排程器以 **SYSTEM** 身分每天凌晨跑 `backup`（沒人登入也會跑）。
    資料庫密碼由腳本從 `.env` 讀、以環境變數交給 `pg_dump`，**不寫在排程指令裡**。
 2. **異地一份**：Google Drive 電腦版是**每位使用者各自掛載** `G:`，SYSTEM 看不到、沒登入時也不存在，
    所以 `offsite` 要另排一個**以該使用者身分、登入時才執行**的排程（每日＋登入時各觸發一次）。
@@ -349,7 +349,7 @@ C:\nssm\nssm.exe install FJCWO-Web
 ```powershell
 # 👤 建空資料庫要 postgres 超級使用者密碼；fjcwo 是擁有者，之後的還原與刪除都用 fjcwo
 & "C:\Program Files\PostgreSQL\17\bin\createdb.exe" -U postgres -O fjcwo fjcwo_restore_test
-venv\Scripts\python.exe scripts\backup.py decrypt D:\FJCWO-Backup\<最新>.fjbk C:\FJCWO-RestoreTest
+venv\Scripts\python.exe scripts\backup.py decrypt C:\FJCWO-Backup\<最新>.fjbk C:\FJCWO-RestoreTest
 & "C:\Program Files\PostgreSQL\17\bin\pg_restore.exe" -U fjcwo -d fjcwo_restore_test --no-owner C:\FJCWO-RestoreTest\db.dump
 # 比對幾個資料表的筆數與正式庫一致後：
 & "C:\Program Files\PostgreSQL\17\bin\dropdb.exe" -U fjcwo fjcwo_restore_test
@@ -429,7 +429,7 @@ server 上的 `C:\FJCWO-Web` **不要直接改程式**（`pull --ff-only` 會因
 | `ModuleNotFoundError` | 跑 `pip install -r requirements.txt` |
 | 重開機後起不來 | PostgreSQL 服務是否先啟動、NSSM 服務是否設為自動 |
 
-**每次大改動前先手動跑一次備份**（`update.ps1` 已內建）。查備份狀況：`D:\FJCWO-Backup\backup.log`。
+**每次大改動前先手動跑一次備份**（`update.ps1` 已內建）。查備份狀況：`C:\FJCWO-Backup\backup.log`。
 
 ---
 

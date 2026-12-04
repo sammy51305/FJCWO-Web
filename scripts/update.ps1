@@ -7,7 +7,7 @@
 # 任何一步失敗就停下，不會繼續做後面的步驟；服務只在全部成功後才重啟。
 
 param(
-    [string]$BackupDest = 'D:\FJCWO-Backup',
+    [string]$BackupDest = 'C:\FJCWO-Backup',
     [string]$Service = 'FJCWO-Web'
 )
 
