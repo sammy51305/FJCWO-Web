@@ -1535,7 +1535,7 @@ class ImportSheetCommandTest(TestCase):
 
 
 class OffsiteBackupSafetyTest(TestCase):
-    """異地備份（scripts/backup.py offsite）：本地來源不見時不能誤刪雲端，雲端只刪超過保留天數的舊檔（2026-12-04 事故）"""
+    """異地備份（scripts/backup.py offsite）：本地來源不見時不能誤刪雲端，雲端只刪超過保留天數的舊檔（2026-12-04 修正）"""
 
     def setUp(self):
         import argparse

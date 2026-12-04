@@ -335,7 +335,7 @@ C:\nssm\nssm.exe install FJCWO-Web
 | 子指令 | 做什麼 |
 |--------|--------|
 | `backup --dest C:\FJCWO-Backup` | `pg_dump -Fc` ＋ `media/` 打包，以 `.env` 的 `BACKUP_ENCRYPTION_KEY` 用 AES-256-GCM 加密成 `fjcwo_日期_時間.fjbk`；保留 30 天；失敗時 exit≠0 並寄信到樂團信箱 |
-| `offsite --src C:\FJCWO-Backup --dest "G:\我的雲端硬碟\FJCWO-Backup"` | 把 `.fjbk` 複製到 Google Drive 電腦版的同步資料夾；雲端只刪超過 30 天的舊檔。**本地資料夾不存在或是空的就停下、寄信，不動雲端**（2026-12-04 事故：外接硬碟拔掉後舊版照「本地沒有就刪」把雲端備份全刪了）|
+| `offsite --src C:\FJCWO-Backup --dest "G:\我的雲端硬碟\FJCWO-Backup"` | 把 `.fjbk` 複製到 Google Drive 電腦版的同步資料夾；雲端只刪超過 30 天的舊檔。**本地資料夾不存在或是空的就停下、寄信，不動雲端**（2026-12-04 修正：舊版照「本地沒有就刪」，拔掉外接硬碟會連雲端備份一起刪光）|
 | `verify 檔案` | 解密＋`pg_restore --list`，確認備份可讀（不碰資料庫）|
 | `decrypt 檔案 輸出資料夾` | 解出 `db.dump`、`media\`、`manifest.json`，還原用 |
 
