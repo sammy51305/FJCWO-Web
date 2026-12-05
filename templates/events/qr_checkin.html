@@ -19,39 +19,32 @@
       </div>
     </div>
 
-    {% if already_checked_in %}
+    {% comment %} 打開這頁就完成簽到（views.qr_checkin），這裡只顯示結果 {% endcomment %}
+    {% if checked_in %}
       <div class="alert alert-success text-center">
-        <i class="bi bi-check-circle-fill fs-4 d-block mb-1"></i>
-        <strong>已完成簽到</strong>
-        <div class="text-muted small mt-1">{{ existing.checked_in_at|date:"H:i" }}</div>
+        <i class="bi bi-check-circle-fill fs-1 d-block mb-1"></i>
+        <strong class="fs-5">{% if just_checked_in %}簽到成功！{% else %}已完成簽到{% endif %}</strong>
+        <div class="small mt-1">{{ request.user.name }}{% if attendance.checked_in_at %}・{{ attendance.checked_in_at|date:"H:i" }}{% endif %}</div>
       </div>
-
-    {% elif not is_valid %}
-      <div class="alert alert-danger text-center">
-        <i class="bi bi-x-circle-fill fs-4 d-block mb-1"></i>
-        <strong>
-          {% if not qr_token.is_active %}QR Code 已停用{% else %}QR Code 已過期{% endif %}
-        </strong>
-        <div class="text-muted small mt-1">請聯絡幹部重新產生。</div>
-      </div>
-      <div class="text-center mt-3">
-        <a href="{% url 'events:event_list' %}" class="btn btn-outline-secondary btn-sm">
-          <i class="bi bi-arrow-left"></i> 返回演出活動
+      <div class="text-center">
+        <a href="{% url 'events:rehearsal_detail' rehearsal.pk %}" class="btn btn-outline-secondary btn-sm">
+          查看這次排練
         </a>
       </div>
 
     {% else %}
-      <form method="post" action="{% url 'events:qr_checkin_confirm' qr_token.token %}">
-        {% csrf_token %}
-        <div class="d-grid">
-          <button type="submit" class="btn btn-primary btn-lg py-3">
-            <i class="bi bi-check2-circle me-2"></i>確認簽到
-          </button>
-        </div>
-        <p class="text-muted text-center small mt-2">
-          以 <strong>{{ request.user.name }}</strong> 身份簽到
-        </p>
-      </form>
+      <div class="alert alert-danger text-center">
+        <i class="bi bi-x-circle-fill fs-4 d-block mb-1"></i>
+        <strong>
+          {% if not qr_token.is_active %}QR Code 已停用{% else %}QR Code 已過期{% endif %}，無法簽到
+        </strong>
+        <div class="text-muted small mt-1">請聯絡幹部重新產生，或請幹部幫你補點名。</div>
+      </div>
+      <div class="text-center mt-3">
+        <a href="{% url 'events:rehearsal_detail' rehearsal.pk %}" class="btn btn-outline-secondary btn-sm">
+          <i class="bi bi-arrow-left"></i> 回到這次排練
+        </a>
+      </div>
     {% endif %}
 
   </div>

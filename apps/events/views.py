@@ -639,50 +639,34 @@ def qr_toggle(request, pk):
 
 @login_required
 def qr_checkin(request, token):
-    qr_token = get_object_or_404(RehearsalQRToken.objects.select_related('rehearsal__event', 'rehearsal__venue'), token=token)
+    """
+    QR 簽到：掃描 → （沒登入就先登入，登入後回到這裡）→ 打開頁面即完成簽到。
+
+    2026-12-06 起拿掉「確認簽到」按鈕：使用者回饋掃完、登入完還要再按一次，QR Code 等於只是個連結。
+    按鈕本來也擋不了「把網址傳出去讓人在家點」——真正的防線是 QR 的有效時間與幹部的停用開關，
+    兩者都不變。已簽到的人再開只顯示結果、不改簽到時間；QR 失效時只顯示原因、不寫入。
+    """
+    qr_token = get_object_or_404(
+        RehearsalQRToken.objects.select_related('rehearsal__event', 'rehearsal__venue'), token=token)
     rehearsal = qr_token.rehearsal
+    is_valid = qr_token.is_valid()
 
-    existing = RehearsalAttendance.objects.filter(
-        rehearsal=rehearsal, member=request.user
-    ).first()
-
-    already_checked_in = (
-        existing and existing.status == RehearsalAttendance.Status.PRESENT
-    )
+    attendance = RehearsalAttendance.objects.filter(rehearsal=rehearsal, member=request.user).first()
+    already = attendance is not None and attendance.status == RehearsalAttendance.Status.PRESENT
+    if is_valid and not already:
+        attendance = attendance or RehearsalAttendance(rehearsal=rehearsal, member=request.user)
+        attendance.status = RehearsalAttendance.Status.PRESENT
+        attendance.checked_in_at = timezone.now()
+        attendance.save()
 
     return render(request, 'events/qr_checkin.html', {
         'qr_token': qr_token,
         'rehearsal': rehearsal,
-        'is_valid': qr_token.is_valid(),
-        'already_checked_in': already_checked_in,
-        'existing': existing,
+        'is_valid': is_valid,
+        'attendance': attendance,
+        'checked_in': is_valid or already,
+        'just_checked_in': is_valid and not already,
     })
-
-
-@login_required
-def qr_checkin_confirm(request, token):
-    if request.method != 'POST':
-        return redirect('events:qr_checkin', token=token)
-
-    qr_token = get_object_or_404(RehearsalQRToken, token=token)
-
-    if not qr_token.is_valid():
-        messages.error(request, 'QR Code 已失效或過期，無法簽到。')
-        return redirect('events:qr_checkin', token=token)
-
-    attendance, _ = RehearsalAttendance.objects.get_or_create(
-        rehearsal=qr_token.rehearsal,
-        member=request.user,
-    )
-    if attendance.status == RehearsalAttendance.Status.PRESENT:
-        messages.info(request, '您已完成簽到。')
-    else:
-        attendance.status = RehearsalAttendance.Status.PRESENT
-        attendance.checked_in_at = timezone.now()
-        attendance.save()
-        messages.success(request, '簽到成功！')
-
-    return redirect('events:qr_checkin', token=token)
 
 
 @login_required
