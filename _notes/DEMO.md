@@ -37,7 +37,7 @@ QR 圖片編碼的是 `request.build_absolute_uri()`——也就是**幹部當�
 （`apps/events/views.py` 的 `qr_manage`）。用 `localhost` 開，QR 就編碼成 localhost，
 手機掃了連不到自己的手機。**保險做法：整場 demo 都用 LAN IP 開。**
 
-另外 `qr_checkin` 是 `@login_required`，掃碼的手機端必須是**已登入的團員**，否則會被導去登入頁。
+另外 `qr_checkin` 是 `@login_required`，掃碼的手機端必須是**已登入的團員**，否則會被導去登入頁；登入後回到簽到頁即自動完成簽到（2026-12-06 起不用再按確認）。
 
 ### 2. 寄信不會真的寄出
 

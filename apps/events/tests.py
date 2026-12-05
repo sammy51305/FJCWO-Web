@@ -579,44 +579,76 @@ class QRCodeTest(TestCase):
 
     # ── T03 簽到流程 ─────────────────────────────────────────
 
-    def test_qr_checkin_valid_token_shows_form(self):
-        """有效 token 的簽到頁顯示確認按鈕"""
+    def _token(self):
         from .models import RehearsalQRToken
         self.client.force_login(self.officer)
         self.client.post(self.generate_url, {'hours': 4})
-        token = RehearsalQRToken.objects.get(rehearsal=self.rehearsal)
+        return RehearsalQRToken.objects.get(rehearsal=self.rehearsal)
+
+    def test_qr_checkin_opens_and_checks_in(self):
+        """打開有效 token 的簽到頁就完成簽到（2026-12-06 起不用再按確認），顯示簽到成功"""
+        from .models import RehearsalAttendance
+        token = self._token()
         self.client.force_login(self.member)
         r = self.client.get(reverse('events:qr_checkin', args=[token.token]))
-        self.assertContains(r, '確認簽到')
+        self.assertContains(r, '簽到成功')
+        self.assertNotContains(r, '確認簽到')
+        record = RehearsalAttendance.objects.get(rehearsal=self.rehearsal, member=self.member)
+        self.assertEqual(record.status, RehearsalAttendance.Status.PRESENT)
+        self.assertIsNotNone(record.checked_in_at)
 
-    def test_qr_checkin_confirm_creates_attendance(self):
-        """POST 簽到後應建立出席紀錄"""
-        from .models import RehearsalAttendance, RehearsalQRToken
-        self.client.force_login(self.officer)
-        self.client.post(self.generate_url, {'hours': 4})
-        token = RehearsalQRToken.objects.get(rehearsal=self.rehearsal)
-        self.client.force_login(self.member)
-        self.client.post(reverse('events:qr_checkin_confirm', args=[token.token]))
-        self.assertTrue(
-            RehearsalAttendance.objects.filter(
-                rehearsal=self.rehearsal,
-                member=self.member,
-                status=RehearsalAttendance.Status.PRESENT,
-            ).exists()
-        )
+    def test_qr_checkin_after_login_redirect(self):
+        """沒登入掃碼 → 導到登入頁，next 帶回簽到頁（登入後回來即簽到）"""
+        token = self._token()
+        self.client.logout()
+        url = reverse('events:qr_checkin', args=[token.token])
+        r = self.client.get(url)
+        self.assertEqual(r.status_code, 302)
+        self.assertIn(f'next={url}', r['Location'])
 
-    def test_qr_checkin_already_checked_in_shows_message(self):
-        """已簽到的團員再次訪問簽到頁應顯示已完成提示"""
-        from .models import RehearsalQRToken
-        self.client.force_login(self.officer)
-        self.client.post(self.generate_url, {'hours': 4})
-        token = RehearsalQRToken.objects.get(rehearsal=self.rehearsal)
+    def test_qr_checkin_already_checked_in_keeps_time(self):
+        """已簽到的人再開：顯示已完成簽到，簽到時間不變"""
+        from .models import RehearsalAttendance
+        token = self._token()
         self.client.force_login(self.member)
-        # 第一次簽到
-        self.client.post(reverse('events:qr_checkin_confirm', args=[token.token]))
-        # 再訪簽到頁
-        r = self.client.get(reverse('events:qr_checkin', args=[token.token]))
+        url = reverse('events:qr_checkin', args=[token.token])
+        self.client.get(url)
+        first = RehearsalAttendance.objects.get(rehearsal=self.rehearsal, member=self.member).checked_in_at
+        r = self.client.get(url)
         self.assertContains(r, '已完成簽到')
+        self.assertEqual(
+            RehearsalAttendance.objects.get(rehearsal=self.rehearsal, member=self.member).checked_in_at, first)
+
+    def test_qr_checkin_invalid_token_does_not_check_in(self):
+        """QR 停用時打開不會簽到，顯示原因"""
+        from .models import RehearsalAttendance
+        token = self._token()
+        token.is_active = False
+        token.save()
+        self.client.force_login(self.member)
+        r = self.client.get(reverse('events:qr_checkin', args=[token.token]))
+        self.assertContains(r, 'QR Code 已停用')
+        self.assertFalse(RehearsalAttendance.objects.filter(rehearsal=self.rehearsal, member=self.member).exists())
+
+    def test_qr_checkin_leave_becomes_present(self):
+        """原本是請假（例如核准後還是來了）掃碼後改為出席"""
+        from .models import RehearsalAttendance
+        token = self._token()
+        RehearsalAttendance.objects.create(
+            rehearsal=self.rehearsal, member=self.member, status=RehearsalAttendance.Status.LEAVE)
+        self.client.force_login(self.member)
+        self.client.get(reverse('events:qr_checkin', args=[token.token]))
+        self.assertEqual(
+            RehearsalAttendance.objects.get(rehearsal=self.rehearsal, member=self.member).status,
+            RehearsalAttendance.Status.PRESENT)
+
+    def test_old_confirm_url_redirects(self):
+        """舊的確認網址轉回簽到頁"""
+        token = self._token()
+        self.client.force_login(self.member)
+        r = self.client.post(f'/events/checkin/{token.token}/confirm/')
+        self.assertRedirects(r, reverse('events:qr_checkin', args=[token.token]),
+                             status_code=302, fetch_redirect_response=False)
 
     # ── T04 停用/啟用 ─────────────────────────────────────────
 

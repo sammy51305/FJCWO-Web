@@ -899,7 +899,7 @@ Django 就會多發一次 SQL 查詢。有 10 筆排練就多 10 次查詢（N+1
 
 ### 4.5 QR Code 簽到（events）
 
-**檔案**：`apps/events/views.py`（`qr_manage`、`qr_generate`、`qr_toggle`、`qr_checkin`、`qr_checkin_confirm`、`checkin_entry`、`my_checkins`、`rehearsal_journal`）
+**檔案**：`apps/events/views.py`（`qr_manage`、`qr_generate`、`qr_toggle`、`qr_checkin`、`checkin_entry`、`my_attendance`、`rehearsal_journal`）
 
 #### 整體流程
 
@@ -914,12 +914,20 @@ qr_manage 顯示 QR Code 圖片（編碼的是 /events/checkin/<token>/ 的完�
       ↓
 團員用手機掃描 QR Code
       ↓
-qr_checkin（GET）：顯示簽到頁，確認 token 有效性
+（沒登入 → 登入頁，登入後依 next 回到簽到頁）
       ↓
-qr_checkin_confirm（POST）：建立或更新 RehearsalAttendance（status=present）
+qr_checkin（GET）：token 有效就直接建立或更新 RehearsalAttendance（status=present），顯示「簽到成功」
       ↓
 幹部在 qr_manage 頁即時看到出席名單
 ```
+
+**打開即簽到（2026-12-06）**：原本簽到頁還要再按「確認簽到」（POST 到 `qr_checkin_confirm`），
+使用者回饋掃完、登入完還要按一次，QR Code 等於只是連結。改成 `qr_checkin` 打開就簽到：
+- 按鈕本來也擋不了「把網址傳出去讓人在家點」，防線是 QR 有效時間與幹部的停用開關，兩者不變。
+- 已簽到再開只顯示「已完成簽到」，**不改簽到時間**；QR 停用／過期只顯示原因，不寫入。
+- 原本是請假（或缺席）的人掃碼後改為出席（人都來了）。
+- 舊網址 `/events/checkin/<token>/confirm/` 以 `RedirectView` 轉回簽到頁。
+- GET 有副作用是刻意的取捨：簽到頁需要登入，LINE 等連結預覽的爬蟲沒有登入狀態，不會誤觸。
 
 **團員的簽到入口**：除了掃 QR，團員也可以不掃碼——該場排練有「有效」的 QR token（啟用且未過期）時，
 首頁「下次排練」卡片與 `rehearsal_detail` 會多一顆「我要簽到」按鈕，直接連到 `qr_checkin`。

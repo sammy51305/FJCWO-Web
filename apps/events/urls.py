@@ -32,7 +32,8 @@ urlpatterns = [
     path('rehearsal/<int:pk>/qr/generate/', views.qr_generate, name='qr_generate'),
     path('rehearsal/<int:pk>/qr/toggle/', views.qr_toggle, name='qr_toggle'),
     path('checkin/<uuid:token>/', views.qr_checkin, name='qr_checkin'),
-    path('checkin/<uuid:token>/confirm/', views.qr_checkin_confirm, name='qr_checkin_confirm'),
+    # 舊的「確認簽到」網址（2026-12-06 起打開簽到頁即簽到）：轉回簽到頁
+    path('checkin/<uuid:token>/confirm/', RedirectView.as_view(pattern_name='events:qr_checkin')),
     path('<int:pk>/setlist/', views.setlist_manage, name='setlist_manage'),
     path('<int:pk>/score-folders/', views.score_folders_manage, name='score_folders_manage'),
     path('<int:pk>/attendance/', views.attendance_report, name='attendance_report'),
