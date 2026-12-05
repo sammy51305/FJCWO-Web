@@ -1,4 +1,5 @@
 from django.urls import path
+from django.views.generic import RedirectView
 
 from . import views
 
@@ -13,13 +14,15 @@ urlpatterns = [
     path('<int:event_pk>/rehearsal/create/', views.rehearsal_create, name='rehearsal_create'),
     path('rehearsal/journal/', views.rehearsal_journal, name='rehearsal_journal'),
     path('checkin/', views.checkin_entry, name='checkin_entry'),
-    path('checkin/mine/', views.my_checkins, name='my_checkins'),
+    path('attendance/mine/', views.my_attendance, name='my_attendance'),
+    # 舊網址（我的簽到記錄、我的請假，2026-12-05 合併成我的出席）：書籤與舊連結轉過去
+    path('checkin/mine/', RedirectView.as_view(pattern_name='events:my_attendance')),
     path('rehearsal/<int:pk>/', views.rehearsal_detail, name='rehearsal_detail'),
     path('rehearsal/<int:pk>/edit/', views.rehearsal_edit, name='rehearsal_edit'),
     path('rehearsal/<int:pk>/roll-call/', views.rehearsal_roll_call, name='rehearsal_roll_call'),
     path('rehearsal/<int:pk>/roll-call/edit/', views.rehearsal_roll_call_edit, name='rehearsal_roll_call_edit'),
     path('rehearsal/<int:rehearsal_pk>/leave/', views.leave_request_create, name='leave_request_create'),
-    path('leave/mine/', views.my_leave_requests, name='my_leave_requests'),
+    path('leave/mine/', RedirectView.as_view(pattern_name='events:my_attendance')),
     path('leave/review/', views.leave_review_list, name='leave_review_list'),
     path('leave/<int:pk>/delete/', views.leave_delete, name='leave_delete'),
     path('leave/<int:pk>/cancel/', views.leave_cancel, name='leave_cancel'),
@@ -33,5 +36,6 @@ urlpatterns = [
     path('<int:pk>/setlist/', views.setlist_manage, name='setlist_manage'),
     path('<int:pk>/score-folders/', views.score_folders_manage, name='score_folders_manage'),
     path('<int:pk>/attendance/', views.attendance_report, name='attendance_report'),
-    path('leave/stats/', views.leave_stats, name='leave_stats'),
+    path('attendance/', views.attendance_report_latest, name='attendance_report_latest'),
+    path('leave/stats/', views.attendance_report_latest),  # 舊「請假統計」網址
 ]

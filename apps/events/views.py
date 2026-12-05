@@ -213,50 +213,77 @@ def rehearsal_journal(request):
 
 
 @login_required
-def my_checkins(request):
+def my_attendance(request):
     """
-    我的簽到記錄：已開始的排練逐場列出自己的出席狀態，新到舊。
+    我的出席（2026-12-05 合併「我的簽到記錄」與「我的請假」）：一頁看完自己每場排練。
 
-    導覽列「團練 › 我的簽到記錄」的入口。「簽到」是入口、不是清單，團員過去沒有地方
-    回頭確認自己有沒有簽到成功。
-
-    沒有出席紀錄列（團員沒掃碼、幹部也沒補登）一律顯示「未簽到」，
-    不預先建列：與 PerformanceAttendance 的「沒有紀錄 = 還沒表態」同理，
-    查詢時才補成顯示用的狀態，避免為每位團員每場排練灌一堆空列。
+    兩頁原本都在算「我那天算什麼」，請假在兩邊各出現一次，團員容易搞混。合併後：
+    - 近期排練：今天（含）以後、還能請假的場次（截止＝排練當天 23:59，同 Rehearsal.leave_open），
+      可申請／撤銷請假，今天已簽到的直接標出。最多列 10 場；更後面但已請假的也列出來，申請不會「消失」。
+    - 過去的排練：今天以前的場次，新到舊、分頁，每場的出席狀態，有請假的附原因與審核結果。
+      沒有出席紀錄＝缺席（請假已截止，與出席統計、點名表同一規則 #13-7）。不預先建出席紀錄列。
+    - 最上面是過去場次的出席／請假／缺席統計。
     """
-    rehearsals = (
+    today_start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    S = PerformanceEvent.Status
+    mine = {
+        a.rehearsal_id: a for a in RehearsalAttendance.objects.filter(member=request.user)
+    }
+    my_leaves = {
+        leave.rehearsal_id: leave
+        for leave in LeaveRequest.objects.filter(member=request.user).select_related('reviewed_by')
+    }
+
+    upcoming = list(
         Rehearsal.objects
-        .filter(date__lte=timezone.now())
+        .filter(date__gte=today_start)
+        .exclude(event__status__in=[S.FINISHED, S.CANCELLED])
+        .select_related('event', 'venue')
+        .order_by('date')[:10]
+    )
+    shown = {r.pk for r in upcoming}
+    upcoming += list(
+        Rehearsal.objects
+        .filter(date__gte=today_start, pk__in=my_leaves)
+        .exclude(pk__in=shown)
+        .select_related('event', 'venue')
+    )
+    upcoming.sort(key=lambda r: r.date)
+    for r in upcoming:
+        r.my_leave = my_leaves.get(r.pk)
+        r.my_attendance = mine.get(r.pk)
+
+    past = (
+        Rehearsal.objects
+        .filter(date__lt=today_start)
         .select_related('event', 'venue')
         .order_by('-date')
     )
-    page = Paginator(rehearsals, 20).get_page(request.GET.get('page'))
+    page = Paginator(past, 20).get_page(request.GET.get('page'))
+    rows = []
+    for r in page.object_list:
+        record = mine.get(r.pk)
+        rows.append({
+            'rehearsal': r,
+            'status': record.status if record else RehearsalAttendance.Status.ABSENT,
+            'checked_in_at': record.checked_in_at if record else None,
+            'leave': my_leaves.get(r.pk),
+        })
 
-    mine = {
-        a.rehearsal_id: a
-        for a in RehearsalAttendance.objects.filter(
-            member=request.user, rehearsal__in=list(page.object_list),
-        )
-    }
-    rows = [{'rehearsal': r, 'attendance': mine.get(r.pk)} for r in page.object_list]
-
-    # 全部場次的出席統計（不只當頁）
-    status_counts = dict(
-        RehearsalAttendance.objects
-        .filter(member=request.user, rehearsal__date__lte=timezone.now())
-        .values_list('status')
-        .annotate(n=Count('id'))
-    )
-    total = rehearsals.count()
-    present = status_counts.get(RehearsalAttendance.Status.PRESENT, 0)
-    leave = status_counts.get(RehearsalAttendance.Status.LEAVE, 0)
-
-    return render(request, 'events/my_checkins.html', {
+    # 統計是全部過去場次（不只當頁）
+    total = past.count()
+    past_ids = set(past.values_list('pk', flat=True))
+    past_status = [a.status for a in mine.values() if a.rehearsal_id in past_ids]
+    present = past_status.count(RehearsalAttendance.Status.PRESENT)
+    leave = past_status.count(RehearsalAttendance.Status.LEAVE)
+    return render(request, 'events/my_attendance.html', {
+        'upcoming': upcoming,
         'page': page,
         'rows': rows,
         'total': total,
         'present': present,
         'leave': leave,
+        'absent': total - present - leave,
     })
 
 
@@ -278,14 +305,14 @@ def checkin_entry(request):
     )
     if rehearsal:
         return redirect('events:qr_checkin', token=rehearsal.qr_token.token)
-    # 沒開簽到時導到「我的請假」而不是首頁：2026-11 團員回饋，想請假的人直覺會點
-    # 「簽到」，以前要從演出活動逐層找排練才請得到假。請假頁上方就列近期排練可直接申請。
+    # 沒開簽到時導到「我的出席」而不是首頁：2026-11 團員回饋，想請假的人直覺會點
+    # 「簽到」，以前要從演出活動逐層找排練才請得到假。那頁上方就列近期排練可直接申請。
     messages.info(
         request,
         '目前沒有開放簽到的排練（幹部開啟 QR Code 後，這裡就能直接簽到）。'
         '要請假的話，可以在下方「近期排練」直接申請。'
     )
-    return redirect('events:my_leave_requests')
+    return redirect('events:my_attendance')
 
 
 @login_required
@@ -315,43 +342,11 @@ def leave_request_create(request, rehearsal_pk):
             )
             # #13-9：提示要在送出後再講一次——填表時那則 alert 已隨頁面離開
             messages.success(request, '請假申請已送出，記得另外通知自己的分部長。')
-            return redirect('events:my_leave_requests')
+            return redirect('events:my_attendance')
 
     return render(request, 'events/leave_request_form.html', {
         'rehearsal': rehearsal,
         'existing': existing,
-    })
-
-
-@login_required
-def my_leave_requests(request):
-    leaves = list(
-        LeaveRequest.objects
-        .filter(member=request.user)
-        .select_related('rehearsal__event', 'reviewed_by')
-        .order_by('-rehearsal__date')
-    )
-    my_leave_by_rehearsal = {leave.rehearsal_id: leave for leave in leaves}
-
-    # 近期可請假的排練（2026-11 團員回饋：請假入口藏在演出活動 › 排練裡找不到）。
-    # 「還能請假」= 今天（含）之後的排練，與 Rehearsal.leave_open 的當天 23:59 截止一致；
-    # 已取消／已結束的演出不列。
-    today_start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
-    S = PerformanceEvent.Status
-    upcoming = list(
-        Rehearsal.objects
-        .filter(date__gte=today_start)
-        .exclude(event__status__in=[S.FINISHED, S.CANCELLED])
-        .select_related('event', 'venue')
-        .order_by('date')[:10]
-    )
-    for rehearsal in upcoming:
-        rehearsal.my_leave = my_leave_by_rehearsal.get(rehearsal.pk)
-
-    # 演出請假已於 2026-09-07 廢除（#13-6），演出改用出席意願三態，此頁只剩排練請假
-    return render(request, 'events/my_leave_requests.html', {
-        'leaves': leaves,
-        'upcoming': upcoming,
     })
 
 
@@ -371,7 +366,7 @@ def leave_cancel(request, pk):
         LeaveRequest.objects.select_related('rehearsal'), pk=pk, member=request.user
     )
     if request.method != 'POST':
-        return redirect('events:my_leave_requests')
+        return redirect('events:my_attendance')
 
     if leave.status == LeaveRequest.Status.REJECTED:
         messages.error(request, '已拒絕的申請不需要撤銷。')
@@ -385,7 +380,7 @@ def leave_cancel(request, pk):
             ).delete()
         leave.delete()
         messages.success(request, '已撤銷請假申請。如果之前有跟分部長說過，記得也再通知分部長。')
-    return redirect('events:my_leave_requests')
+    return redirect('events:my_attendance')
 
 
 @login_required
@@ -691,76 +686,19 @@ def qr_checkin_confirm(request, token):
 
 
 @login_required
-def leave_stats(request):
-    if not request.user.is_officer:
-        messages.error(request, '權限不足。')
+def attendance_report_latest(request):
+    """
+    出席統計的固定入口（導覽列「報表」、請假審核頁）：轉到 ?event= 指定的活動，沒指定就轉最近一場。
+
+    舊「請假統計」網址 /events/leave/stats/?event= 也走這裡（2026-12-05 併入出席統計）。
+    權限檢查留給 attendance_report，這裡只決定轉去哪一場。
+    """
+    event_id = request.GET.get('event', '')
+    if not event_id.isdigit():
+        event_id = PerformanceEvent.objects.order_by('-performance_date').values_list('pk', flat=True).first()
+    if not event_id:
         return redirect('events:event_list')
-
-    # 選擇演出活動（預設最近一場）
-    events = PerformanceEvent.objects.order_by('-performance_date')
-    selected_event_id = request.GET.get('event', '')
-    selected_event = None
-
-    rehearsal_rows = []
-    member_rows = []
-
-    if not selected_event_id and events.exists():
-        selected_event_id = str(events.first().pk)
-
-    if selected_event_id:
-        selected_event = events.filter(pk=selected_event_id).first()
-
-    if selected_event:
-        rehearsals = list(
-            selected_event.rehearsals.order_by('sequence')
-        )
-        leaves = (
-            LeaveRequest.objects
-            .filter(rehearsal__event=selected_event)
-            .select_related('member', 'rehearsal', 'reviewed_by')
-        )
-
-        # 每場排練的申請統計
-        S = LeaveRequest.Status
-        rehearsal_counts = defaultdict(lambda: {S.PENDING: 0, S.APPROVED: 0, S.REJECTED: 0})
-        member_leave_map = defaultdict(list)  # member_id → [LeaveRequest, ...]
-
-        for leave in leaves:
-            rehearsal_counts[leave.rehearsal_id][leave.status] += 1
-            member_leave_map[leave.member_id].append(leave)
-
-        for rehearsal in rehearsals:
-            counts = rehearsal_counts[rehearsal.pk]
-            rehearsal_rows.append({
-                'rehearsal': rehearsal,
-                'pending': counts[S.PENDING],
-                'approved': counts[S.APPROVED],
-                'rejected': counts[S.REJECTED],
-                'total': counts[S.PENDING] + counts[S.APPROVED] + counts[S.REJECTED],
-            })
-
-        # 每位有申請紀錄的團員統計，按申請次數遞減
-        for member_id, member_leaves in member_leave_map.items():
-            member = member_leaves[0].member
-            approved = sum(1 for l in member_leaves if l.status == S.APPROVED)
-            pending = sum(1 for l in member_leaves if l.status == S.PENDING)
-            rejected = sum(1 for l in member_leaves if l.status == S.REJECTED)
-            member_rows.append({
-                'member': member,
-                'total': len(member_leaves),
-                'approved': approved,
-                'pending': pending,
-                'rejected': rejected,
-            })
-        member_rows.sort(key=lambda r: r['total'], reverse=True)
-
-    return render(request, 'events/leave_stats.html', {
-        'events': events,
-        'selected_event': selected_event,
-        'selected_event_id': selected_event_id,
-        'rehearsal_rows': rehearsal_rows,
-        'member_rows': member_rows,
-    })
+    return redirect('events:attendance_report', pk=event_id)
 
 
 @login_required
@@ -802,6 +740,16 @@ def attendance_report(request, pk):
             return status
         return RehearsalAttendance.Status.ABSENT if not rehearsal.leave_open else None
 
+    # 請假申請（2026-12-05 併入原「請假統計」）：出席狀態只看得到核准後的「請假」，
+    # 待審核與被拒絕的要另外從 LeaveRequest 數
+    L = LeaveRequest.Status
+    pending_by_rehearsal = defaultdict(int)
+    leaves_by_member = defaultdict(lambda: {L.APPROVED: 0, L.PENDING: 0, L.REJECTED: 0})
+    for leave in LeaveRequest.objects.filter(rehearsal__event=event).only('rehearsal_id', 'member_id', 'status'):
+        if leave.status == L.PENDING:
+            pending_by_rehearsal[leave.rehearsal_id] += 1
+        leaves_by_member[leave.member_id][leave.status] += 1
+
     # 每場排練的統計數字
     for rehearsal in rehearsals:
         counts = {'present': 0, 'leave': 0, 'absent': 0}
@@ -810,6 +758,7 @@ def attendance_report(request, pk):
             if s:
                 counts[s] += 1
         counts['no_record'] = len(members) - sum(counts.values())
+        counts['pending_leave'] = pending_by_rehearsal[rehearsal.pk]
         rehearsal.stats = counts
 
     # 每位團員的橫列資料
@@ -824,9 +773,11 @@ def attendance_report(request, pk):
             'present_count': present_count,
             'total': total,
             'rate': round(present_count / total * 100) if total else 0,
+            'leaves': leaves_by_member[member.pk],
         })
 
     return render(request, 'events/attendance_report.html', {
+        'events': PerformanceEvent.objects.order_by('-performance_date'),
         'event': event,
         'rehearsals': rehearsals,
         'member_rows': member_rows,

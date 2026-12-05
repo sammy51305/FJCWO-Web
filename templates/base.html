@@ -30,9 +30,8 @@
             <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">團練</a>
             <ul class="dropdown-menu">
               <li><a class="dropdown-item" href="{% url 'events:checkin_entry' %}">簽到</a></li>
-              <li><a class="dropdown-item" href="{% url 'events:my_checkins' %}">我的簽到記錄</a></li>
+              <li><a class="dropdown-item" href="{% url 'events:my_attendance' %}">我的出席（請假）</a></li>
               <li><a class="dropdown-item" href="{% url 'events:rehearsal_journal' %}">團練日誌</a></li>
-              <li><a class="dropdown-item" href="{% url 'events:my_leave_requests' %}">我的請假</a></li>
               <li><a class="dropdown-item" href="{% url 'finance:my_fees' %}">我的團費</a></li>
             </ul>
           </li>
@@ -44,6 +43,7 @@
             <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">審核</a>
             <ul class="dropdown-menu">
               <li><a class="dropdown-item" href="{% url 'events:leave_review_list' %}">排練請假審核</a></li>
+              <li><a class="dropdown-item" href="{% url 'events:attendance_report_latest' %}">出席統計</a></li>
               <li><a class="dropdown-item" href="{% url 'finance:fee_review_list' %}">團費確認</a></li>
               <li><a class="dropdown-item" href="{% url 'accounts:registration_review' %}">入團申請審核</a></li>
             </ul>
@@ -62,6 +62,7 @@
           <li class="nav-item dropdown">
             <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">報表</a>
             <ul class="dropdown-menu">
+              <li><a class="dropdown-item" href="{% url 'events:attendance_report_latest' %}">出席統計（含請假）</a></li>
               <li><a class="dropdown-item" href="{% url 'finance:annual_report' %}">當年度收支</a></li>
               <li><a class="dropdown-item" href="{% url 'assets:borrow_status_report' %}">財產借用現況</a></li>
               <li><a class="dropdown-item" href="{% url 'finance:membership_fee_report' %}">團費收繳狀況</a></li>

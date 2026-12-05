@@ -28,7 +28,7 @@
    - [4.14 報表：排練出席（events）](#414-報表排練出席events)
    - [4.15 報表：財產借用現況（assets）](#415-報表財產借用現況assets)
    - [4.16 報表：團費收繳狀況（finance）](#416-報表團費收繳狀況finance)
-   - [4.17 報表：請假統計（events）](#417-報表請假統計events)
+   - [4.17 報表：請假統計（events）——已併入 4.14 出席統計](#417-報表請假統計events已併入-414-出席統計)
    - [報表：團員通訊錄名冊（accounts）— 附於報表群，無節號（見內文說明）](#報表團員通訊錄名冊accounts)
    - [4.18 LINE 群組通知（notifications）](#418-line-群組通知notifications)
    - [4.19 演出分譜下載（scores）與樂譜資料夾設定（events）](#419-演出分譜下載scores與樂譜資料夾設定events)
@@ -927,16 +927,23 @@ qr_checkin_confirm（POST）：建立或更新 RehearsalAttendance（status=pres
 
 #### 導覽列「團練」選單與團練日誌
 
-團員每週會用到的入口收進導覽列「團練」下拉：簽到、我的簽到記錄、團練日誌、我的請假、我的團費
+團員每週會用到的入口收進導覽列「團練」下拉：簽到、我的出席（請假）、團練日誌、我的團費
+（2026-12-05 起「我的簽到記錄」與「我的請假」合併成「我的出席」，見下方）
 （原本是各自平鋪的導覽項；「演出活動」維持頂層）。「樂譜庫存」原本也在這裡，2026-10-22 藏譜改為幹部限定後移到幹部導覽區（§4.8）。
 
 - `checkin_entry`（`/events/checkin/`）：找 QR 有效（啟用且未過期）的排練，有就導向 `qr_checkin`，
-  沒有就導到「我的請假」並提示「目前沒有開放簽到的排練」，同時說明可在頁上的近期排練直接請假
+  沒有就導到「我的出席」並提示「目前沒有開放簽到的排練」，同時說明可在頁上的近期排練直接請假
   （2026-11 團員回饋：想請假的人直覺會點「簽到」；原本導回首頁）。以 QR 有效性判斷，不重用首頁的 `_dashboard_rehearsal`
   （那是「今天哪一場」，這裡要的是「幹部現在開了簽到的是哪一場」）。
-- `my_checkins`（`/events/checkin/mine/`）：`date <= now` 的排練逐場列出自己的出席／請假／未簽到，新到舊、每頁 20 筆，
-  頂端附全部場次的出席與請假統計。「簽到」只是入口、不是清單，團員先前沒有地方回頭確認自己簽到成功沒。
-  沒有 `RehearsalAttendance` 列一律顯示「未簽到」，查詢時才補顯示狀態、不預先為每人每場建空列。
+- `my_attendance`（`/events/attendance/mine/`，2026-12-05 合併原 `my_checkins` 與 `my_leave_requests`）：
+  兩頁都在回答「我那天算什麼」，請假在兩邊各出現一次，團員容易搞混，合成一頁：
+  - **近期排練**：今天（本地 00:00）以後、排除已取消／已結束的演出，最多 10 場；更後面但已請假的也列出（申請不會「消失」）。
+    可申請請假、看申請狀態與原因、撤銷（待審核／已核准，POST）；今天已簽到的標「已簽到」。
+  - **過去的排練**：今天以前，新到舊、每頁 20 筆，每場出席／請假／缺席；有請假申請的附原因與審核結果（含被拒絕）。
+    沒有 `RehearsalAttendance` 列＝**缺席**（請假已截止，與出席統計、點名表同一規則 #13-7），查詢時才補、不預先建空列。
+  - 頂端是全部過去場次的出席／請假／缺席統計。
+  - 舊網址 `/events/checkin/mine/`、`/events/leave/mine/` 以 `RedirectView` 轉到這頁（書籤、舊連結）。
+  - 入口不比合併前少：導覽列「團練 › 我的出席（請假）」、首頁請假卡片與審核結果通知、請假表單、沒開簽到時的簽到入口，另加排練詳情頁的「我的出席」。
 - `rehearsal_journal`（`/events/rehearsal/journal/`）：`date <= now` 的排練，新到舊、每頁 20 筆，
   標示「有摘要／尚無摘要」，連到 `rehearsal_detail`。原本要讀排練摘要得逐層點演出活動 › 活動 › 排練。
 
@@ -998,14 +1005,14 @@ attendance, _ = RehearsalAttendance.objects.get_or_create(
 
 ### 4.6 請假申請（events）
 
-**檔案**：`apps/events/views.py`（`leave_request_create`、`my_leave_requests`、`leave_cancel`、`leave_review_list`）
+**檔案**：`apps/events/views.py`（`leave_request_create`、`my_attendance`、`leave_cancel`、`leave_review_list`）
 
 #### 各 View 的職責
 
 | View | 對象 | 功能 |
 |------|------|------|
 | `leave_request_create` | 所有團員 | 填寫請假原因，送出申請 |
-| `my_leave_requests` | 所有團員 | 上方列近期排練（可直接申請或看已申請狀態），下方查看自己歷史申請的狀態 |
+| `my_attendance` | 所有團員 | 「我的出席」：上方近期排練（可直接申請、看狀態、撤銷），下方過去排練的出席狀態與請假結果（2026-12-05 起取代「我的請假」）|
 | `leave_cancel` | 申請者本人 | 撤銷自己待審核／已核准的申請（POST） |
 | `leave_review_list` | 幹部 | 審核待審的申請（核准 / 拒絕） |
 
@@ -1656,7 +1663,15 @@ result_seen = models.BooleanField('團員已讀審核結果', default=True, ...)
 
 **檔案**：`apps/events/views.py`（`attendance_report`）、路由：`/events/<pk>/attendance/`
 
-**幹部限定**，以演出活動為單位，顯示所有排練的出席狀況。
+**幹部限定**，以演出活動為單位，顯示所有排練的出席狀況。頁面名稱「出席統計」。
+
+> **2026-12-05 併入原「請假統計」（4.17）**：兩頁都算請假，幹部要對照兩頁才拼得出全貌。合併後：
+> 上方下拉可切換演出活動；各場排練多一欄「請假待審」（狀態格只看出席紀錄，核准的請假才算「請假」，
+> 待審的另外從 `LeaveRequest` 數）；每人多一欄「請假申請 核准／待審／拒絕」次數。
+> 舊網址 `/events/leave/stats/?event=` 轉到該活動的出席統計，沒指定或不合法時轉最近一場。
+> **入口不能比合併前少**（2026-12-05 使用者要求）：除了原本的演出活動頁、點名表頁，另加導覽列「報表」「審核」下拉與請假審核頁，
+> 都連到固定入口 `/events/attendance/`（`attendance_report_latest`：有 `?event=` 就轉該場，否則最近一場）。
+> 原請假統計「個人只列有申請的人、依次數排序」不保留：出席統計本來就列全部團員，依樂器排序。
 
 #### 資料建構策略
 
@@ -1688,7 +1703,7 @@ attendance_map = {
 **檔案**：`apps/events/roll_call.py`（`build_roll_call`）、`views.rehearsal_roll_call`、
 `templates/events/_roll_call_table.html`；路由 `/events/rehearsal/<pk>/roll-call/`，**幹部限定**。
 
-出席報表只看 `RehearsalAttendance`，**待審核的請假不會出現**（核准時才寫成「請假」），幹部想知道
+出席統計的狀態格只看 `RehearsalAttendance`，**待審核的請假不標在人身上**（核准時才寫成「請假」；2026-12-05 起另計次數），幹部想知道
 「這場現在誰說了不來」得另外翻請假審核頁。點名表針對單場排練、依樂器列出每人的**即時**狀態，
 多看 `LeaveRequest` 把待審核的也列出來：
 
@@ -1811,7 +1826,9 @@ selected_period = periods.filter(pk=request.GET.get('period', '')).first() or pe
 
 ---
 
-### 4.17 報表：請假統計（events）
+### 4.17 報表：請假統計（events）——已併入 4.14 出席統計
+
+> **2026-12-05 起不再是獨立頁面**，內容併入 4.14 出席統計；`leave_stats` 只剩轉址。以下為合併前的設計，留作紀錄。
 
 **檔案**：`apps/events/views.py`（`leave_stats`）、路由：`/events/leave/stats/`
 
