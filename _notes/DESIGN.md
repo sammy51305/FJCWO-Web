@@ -1899,6 +1899,11 @@ LINE 沒有介面可直接查群組 ID。`/notifications/line/webhook/` 收 LINE
 不回覆、不存資料庫、不記訊息內容與個人 ID。CSRF 豁免（LINE 不會帶 token），由簽章確認來源。
 沒設 `LINE_CHANNEL_SECRET` 回 404（功能關閉）、簽章不符 403、LINE 後台 Verify 的空事件回 200。操作步驟見 SETUP.md B-1。
 
+**本月用量（2026-12-05）**：`utils.line_usage()` 查 LINE 的 `message/quota`、`quota/consumption` 與各群組
+`members/count`，顯示在幹部的公告管理頁：已用／上限、剩餘則數、各群組人數與「約還能推幾次」（剩餘 ÷ 人數）。
+**LINE 依收件人數計則數**：推一次到 45 人的群組算 45 則；台灣免費方案（輕用量）每月 200 則、每月 1 日重置。
+公告與排練新增／修改的推播都算在內。結果快取 10 分鐘；沒設 token 或查詢失敗回 None，頁面就不顯示這塊。
+
 #### 設計選擇：silent fail
 
 通知失敗不應中斷主要操作（新增排練成功比通知更重要）。

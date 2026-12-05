@@ -3,7 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
-from apps.notifications.utils import MEMBERS, OFFICERS, push_line_message
+from apps.notifications.utils import MEMBERS, OFFICERS, line_usage, push_line_message
 
 from .models import Announcement
 from .richtext import clean_content, plain_text, render_content
@@ -68,6 +68,7 @@ def announcement_manage(request, pk=None):
     announcements = Announcement.objects.select_related('created_by').order_by('-id')
     return render(request, 'announcements/announcement_manage.html', {
         'announcements': announcements,
+        'line_usage': line_usage(),
     })
 
 

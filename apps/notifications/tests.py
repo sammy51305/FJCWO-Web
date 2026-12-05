@@ -174,3 +174,67 @@ class LineWebhookTest(TestCase):
     def test_get_not_allowed(self):
         """只收 POST"""
         self.assertEqual(self.client.get(self.url).status_code, 405)
+
+
+class LineUsageTest(TestCase):
+    """LINE 本月用量：剩餘則數 ÷ 群組人數＝還能推幾次；沒 token 或查詢失敗回 None；公告管理頁顯示"""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    @staticmethod
+    def _fake_api(path, token):
+        return {
+            '/message/quota': {'type': 'limited', 'value': 200},
+            '/message/quota/consumption': {'totalUsage': 20},
+            '/group/mem/members/count': {'count': 45},
+        }[path]
+
+    @patch.dict('os.environ', {'LINE_CHANNEL_ACCESS_TOKEN': 'tok', 'LINE_GROUP_ID_MEMBERS': 'mem',
+                               'LINE_GROUP_ID_OFFICERS': '', 'LINE_GROUP_ID': ''})
+    def test_remaining_and_pushes_left(self):
+        """200 則用了 20、團員群 45 人 → 剩 180、約還能推 4 次；幹部群未設定"""
+        from apps.notifications.utils import line_usage
+
+        with patch('apps.notifications.utils._line_get', side_effect=self._fake_api) as api:
+            usage = line_usage()
+            line_usage()  # 第二次走快取
+        self.assertEqual(api.call_count, 3)
+        self.assertEqual((usage['limit'], usage['used'], usage['remaining']), (200, 20, 180))
+        self.assertEqual(usage['groups'][0], {'label': '團員群', 'members': 45, 'pushes_left': 4})
+        self.assertIsNone(usage['groups'][1]['members'])
+
+    @patch.dict('os.environ', {'LINE_CHANNEL_ACCESS_TOKEN': ''})
+    def test_none_without_token(self):
+        """沒設 token 不查、回 None"""
+        from apps.notifications.utils import line_usage
+
+        with patch('apps.notifications.utils._line_get') as api:
+            self.assertIsNone(line_usage())
+        api.assert_not_called()
+
+    @patch.dict('os.environ', {'LINE_CHANNEL_ACCESS_TOKEN': 'tok'})
+    def test_none_on_api_error(self):
+        """LINE 查詢失敗回 None，不丟例外"""
+        from apps.notifications.utils import line_usage
+
+        with patch('apps.notifications.utils._line_get', side_effect=Exception('timeout')):
+            self.assertIsNone(line_usage())
+
+    @patch.dict('os.environ', {'LINE_CHANNEL_ACCESS_TOKEN': 'tok', 'LINE_GROUP_ID_MEMBERS': 'mem',
+                               'LINE_GROUP_ID_OFFICERS': '', 'LINE_GROUP_ID': ''})
+    def test_manage_page_shows_usage(self):
+        """公告管理頁顯示用量與還能推幾次"""
+        from apps.accounts.models import User
+
+        officer = User.objects.create_user(
+            username='usage_officer', email='usage_officer@test.local', password='x',
+            name='用量幹部', role=User.Role.OFFICER)
+        self.client.force_login(officer)
+        with patch('apps.notifications.utils._line_get', side_effect=self._fake_api):
+            r = self.client.get(reverse('announcements:announcement_manage'))
+        self.assertContains(r, 'LINE 本月訊息用量')
+        self.assertContains(r, '約還能推 4 次')
