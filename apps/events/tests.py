@@ -2413,6 +2413,19 @@ class RehearsalRollCallEditTest(TestCase):
         self.assertContains(r, '補點名團員二')
         self.assertContains(r, f'id="s{self.member.pk}_leave" autocomplete="off"\n                     data-initial="1" checked')
 
+    def test_bulk_controls_present_and_not_submitted(self):
+        """勾選框、批次按鈕（設為出席／請假／缺席）、樂器下拉與姓名搜尋都在；勾選框沒有 name，不會被當成狀態送出"""
+        self.client.force_login(self.officer)
+        r = self.client.get(self.url)
+        self.assertContains(r, 'id="rc-pick-all"')
+        self.assertContains(r, f'id="pick{self.member.pk}" data-member="{self.member.pk}"')
+        for value in ('present', 'leave', 'absent'):
+            self.assertContains(r, f'data-bulk="{value}"')
+        self.assertNotContains(r, 'name="pick')
+        # 樂器下拉（依樂器分組，附人數）與只找姓名的搜尋框；兩者都沒有 name，不會送出
+        self.assertContains(r, '<option value="未設定樂器">未設定樂器（3）</option>')
+        self.assertContains(r, 'placeholder="搜尋姓名"')
+
     def test_event_schedule_shows_button_for_started_only(self):
         """演出活動頁的排練時間表：幹部在已開始的排練看得到「補點名」，未開始的沒有；團員看不到"""
         event_url = reverse('events:event_detail', args=[self.past.event.pk])
