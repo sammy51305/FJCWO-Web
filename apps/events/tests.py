@@ -50,7 +50,7 @@ class LeaveRequestTestCase(TestCase):
             venue=self.venue,
         )
         self.leave_url = reverse('events:leave_request_create', args=[self.rehearsal.pk])
-        self.mine_url = reverse('events:my_leave_requests')
+        self.mine_url = reverse('events:my_attendance')
         self.review_url = reverse('events:leave_review_list')
 
     # ── T01 存取控制 ────────────────────────────────────────
@@ -140,20 +140,21 @@ class LeaveRequestTestCase(TestCase):
 
     # ── T06 我的請假紀錄 ─────────────────────────────────────
 
-    def test_my_leave_requests_shows_own_records(self):
-        """我的請假紀錄只顯示自己的申請"""
-        LeaveRequest.objects.create(member=self.member, rehearsal=self.rehearsal, reason='我的請假')
+    def test_my_attendance_shows_own_leave(self):
+        """我的出席：近期排練顯示自己的請假原因與狀態，看不到別人的"""
+        LeaveRequest.objects.create(member=self.member, rehearsal=self.rehearsal, reason='我的請假原因')
         self.client.force_login(self.member)
         r = self.client.get(self.mine_url)
         self.assertEqual(r.status_code, 200)
-        self.assertContains(r, '我的請假')
+        self.assertContains(r, '我的請假原因')
+        self.assertContains(r, '請假・待審核')
 
-    def test_my_leave_requests_empty_state(self):
-        """沒有申請時顯示空狀態提示"""
+    def test_my_attendance_without_leave_offers_apply(self):
+        """沒有申請時，近期排練顯示「申請請假」"""
         self.client.force_login(self.member)
         r = self.client.get(self.mine_url)
         self.assertEqual(r.status_code, 200)
-        self.assertContains(r, '目前沒有排練請假紀錄')
+        self.assertContains(r, reverse('events:leave_request_create', args=[self.rehearsal.pk]))
 
     # ── T07 member 無法進審核頁 ──────────────────────────────
 
@@ -914,7 +915,7 @@ class ScoreFoldersManageTest(TestCase):
 
 
 class AttendanceReportTest(TestCase):
-    """排練出席報表"""
+    """出席統計（原排練出席報表）"""
 
     def setUp(self):
         self.officer = User.objects.create_user(
@@ -955,7 +956,7 @@ class AttendanceReportTest(TestCase):
                              fetch_redirect_response=False)
 
     def test_officer_can_access(self):
-        """幹部可進入出席報表"""
+        """幹部可進入出席統計"""
         self.client.force_login(self.officer)
         r = self.client.get(self.url)
         self.assertEqual(r.status_code, 200)
@@ -1044,7 +1045,7 @@ class AttendanceReportTest(TestCase):
 
 
 class LeaveStatsTest(TestCase):
-    """請假統計報表"""
+    """出席統計裡的請假申請數（原「請假統計」2026-12-05 併入），舊網址轉到出席統計"""
 
     def setUp(self):
         self.officer = User.objects.create_user(
@@ -1067,88 +1068,65 @@ class LeaveStatsTest(TestCase):
             date=timezone.now() + timedelta(days=7),
             venue=self.venue,
         )
-        self.url = reverse('events:leave_stats')
+        self.report_url = reverse('events:attendance_report', args=[self.event.pk])
 
-    # ── T01 存取控制 ────────────────────────────────────────
+    def test_old_url_redirects_to_event_report(self):
+        """舊「請假統計」網址帶 ?event= 時轉到該活動的出席統計"""
+        self.client.force_login(self.officer)
+        r = self.client.get(reverse('events:leave_stats') + f'?event={self.event.pk}')
+        self.assertRedirects(r, self.report_url, fetch_redirect_response=False)
 
-    def test_unauthenticated_redirects(self):
-        """未登入應導向登入頁"""
-        r = self.client.get(self.url)
-        self.assertEqual(r.status_code, 302)
-        self.assertIn('/accounts/login/', r['Location'])
+    def test_old_url_defaults_to_latest_event(self):
+        """沒指定或參數不合法時轉到最近一場"""
+        later = PerformanceEvent.objects.create(
+            name='更晚的演出', type=PerformanceEvent.Type.CONCERT,
+            performance_date=timezone.now() + timedelta(days=90), performance_venue=self.venue)
+        self.client.force_login(self.officer)
+        for query in ('', '?event=abc'):
+            r = self.client.get(reverse('events:leave_stats') + query)
+            self.assertRedirects(r, reverse('events:attendance_report', args=[later.pk]),
+                                 fetch_redirect_response=False)
 
-    def test_member_redirects(self):
-        """一般團員應被導回活動列表"""
+    def test_member_cannot_see_report(self):
+        """一般團員看不到出席統計（被導回活動頁）"""
         self.client.force_login(self.member)
-        r = self.client.get(self.url)
-        self.assertRedirects(r, reverse('events:event_list'), fetch_redirect_response=False)
+        r = self.client.get(self.report_url)
+        self.assertRedirects(r, reverse('events:event_detail', args=[self.event.pk]), fetch_redirect_response=False)
 
-    def test_officer_can_access(self):
-        """幹部可進入請假統計頁"""
+    def test_pending_leave_counted_per_rehearsal(self):
+        """各場排練列出待審核的請假數（核准的才算進「請假」）"""
+        LeaveRequest.objects.create(member=self.member, rehearsal=self.rehearsal, reason='待審')
         self.client.force_login(self.officer)
-        r = self.client.get(self.url)
-        self.assertEqual(r.status_code, 200)
+        r = self.client.get(self.report_url)
+        self.assertEqual(r.context['rehearsals'][0].stats['pending_leave'], 1)
+        self.assertEqual(r.context['rehearsals'][0].stats['leave'], 0)
 
-    # ── T02 資料正確性 ──────────────────────────────────────
-
-    def test_defaults_to_most_recent_event(self):
-        """預設應選取最近一場演出活動"""
+    def test_member_leave_counts(self):
+        """每位團員列出請假申請的核准／待審／拒絕次數"""
+        r2 = Rehearsal.objects.create(event=self.event, sequence=2, venue=self.venue,
+                                      date=timezone.now() + timedelta(days=14))
+        r3 = Rehearsal.objects.create(event=self.event, sequence=3, venue=self.venue,
+                                      date=timezone.now() + timedelta(days=21))
+        LeaveRequest.objects.create(member=self.member, rehearsal=self.rehearsal, reason='a',
+                                    status=LeaveRequest.Status.APPROVED)
+        LeaveRequest.objects.create(member=self.member, rehearsal=r2, reason='b')
+        LeaveRequest.objects.create(member=self.member, rehearsal=r3, reason='c',
+                                    status=LeaveRequest.Status.REJECTED)
         self.client.force_login(self.officer)
-        r = self.client.get(self.url)
-        self.assertEqual(r.context['selected_event'], self.event)
+        r = self.client.get(self.report_url)
+        row = next(row for row in r.context['member_rows'] if row['member'] == self.member)
+        self.assertEqual((row['leaves']['approved'], row['leaves']['pending'], row['leaves']['rejected']), (1, 1, 1))
+        self.assertContains(r, '請假申請')
 
-    def test_rehearsal_leave_counts_correct(self):
-        """各場排練的核准/待審請假數應正確"""
-        LeaveRequest.objects.create(
-            member=self.member, rehearsal=self.rehearsal,
-            reason='測試請假', status=LeaveRequest.Status.APPROVED,
-        )
+    def test_event_switch_lists_events(self):
+        """上方可切換演出活動"""
+        other = PerformanceEvent.objects.create(
+            name='另一場演出', type=PerformanceEvent.Type.CONCERT,
+            performance_date=timezone.now() + timedelta(days=60), performance_venue=self.venue)
         self.client.force_login(self.officer)
-        r = self.client.get(self.url, {'event': self.event.pk})
-        rehearsal_rows = r.context['rehearsal_rows']
-        self.assertEqual(len(rehearsal_rows), 1)
-        self.assertEqual(rehearsal_rows[0]['approved'], 1)
-        self.assertEqual(rehearsal_rows[0]['pending'], 0)
-
-    def test_member_leave_row_appears(self):
-        """有請假紀錄的團員應出現在個人統計區"""
-        LeaveRequest.objects.create(
-            member=self.member, rehearsal=self.rehearsal,
-            reason='測試請假', status=LeaveRequest.Status.PENDING,
-        )
-        self.client.force_login(self.officer)
-        r = self.client.get(self.url, {'event': self.event.pk})
-        member_rows = r.context['member_rows']
-        names = [row['member'].name for row in member_rows]
-        self.assertIn('統計團員', names)
-
-    def test_member_rows_sorted_by_total_desc(self):
-        """個人統計應按請假次數遞減排序"""
-        member2 = User.objects.create_user(
-            username='ls_member2', email='ls_member2@test.local',
-            password='testpass123', name='多假團員', role=User.Role.MEMBER,
-        )
-        rehearsal2 = Rehearsal.objects.create(
-            event=self.event, sequence=2,
-            date=timezone.now() + timedelta(days=14),
-            venue=self.venue,
-        )
-        LeaveRequest.objects.create(
-            member=self.member, rehearsal=self.rehearsal,
-            reason='一次', status=LeaveRequest.Status.PENDING,
-        )
-        LeaveRequest.objects.create(
-            member=member2, rehearsal=self.rehearsal,
-            reason='一次', status=LeaveRequest.Status.PENDING,
-        )
-        LeaveRequest.objects.create(
-            member=member2, rehearsal=rehearsal2,
-            reason='兩次', status=LeaveRequest.Status.PENDING,
-        )
-        self.client.force_login(self.officer)
-        r = self.client.get(self.url, {'event': self.event.pk})
-        member_rows = r.context['member_rows']
-        self.assertEqual(member_rows[0]['member'].name, '多假團員')
+        r = self.client.get(self.report_url)
+        self.assertContains(r, reverse('events:attendance_report', args=[other.pk]))
+        self.assertContains(r, '出席統計')
 
 
 class LeaveRequestPastRehearsalTest(TestCase):
@@ -1693,7 +1671,7 @@ class PerformanceIntentTestCase(TestCase):
     def test_my_leave_page_no_longer_lists_performance_leave(self):
         """我的請假頁只剩排練請假（演出請假已廢除）"""
         self.client.force_login(self.member)
-        r = self.client.get(reverse('events:my_leave_requests'))
+        r = self.client.get(reverse('events:my_attendance'))
         self.assertEqual(r.status_code, 200)
         self.assertNotContains(r, '演出請假')
 
@@ -1866,12 +1844,12 @@ class PracticeMenuTest(TestCase):
         )
 
     def test_menu_visible_to_member_with_all_entries(self):
-        """登入團員的導覽列有「團練」下拉，含簽到／我的簽到記錄／團練日誌／我的請假／我的團費；
+        """登入團員的導覽列有「團練」下拉，含簽到／我的出席／團練日誌／我的團費；
         樂譜庫存（藏譜）幹部限定，團員導覽列不出現"""
         self.client.force_login(self.member)
         r = self.client.get(reverse('public:index'))
-        for url_name in ('events:checkin_entry', 'events:my_checkins', 'events:rehearsal_journal',
-                         'events:my_leave_requests', 'finance:my_fees'):
+        for url_name in ('events:checkin_entry', 'events:my_attendance', 'events:rehearsal_journal',
+                         'finance:my_fees'):
             self.assertContains(r, f'href="{reverse(url_name)}"')
         self.assertNotContains(r, f'href="{reverse("scores:score_list")}"')
 
@@ -1902,34 +1880,35 @@ class PracticeMenuTest(TestCase):
         )
 
     def test_checkin_entry_without_open_qr_explains(self):
-        """沒有開放簽到的排練時，導到「我的請假」並說明——想請假的人常先點簽到（2026-11 回饋）"""
+        """沒有開放簽到的排練時，導到「我的出席」並說明——想請假的人常先點簽到（2026-11 回饋）"""
         self.client.force_login(self.member)
         r = self.client.get(reverse('events:checkin_entry'), follow=True)
-        self.assertRedirects(r, reverse('events:my_leave_requests'))
+        self.assertRedirects(r, reverse('events:my_attendance'))
         self.assertContains(r, '目前沒有開放簽到的排練')
         self.assertContains(r, reverse('events:leave_request_create', args=[self.future.pk]))
 
-    def test_my_checkins_requires_login(self):
-        """未登入看我的簽到記錄導向登入頁"""
-        r = self.client.get(reverse('events:my_checkins'))
+    def test_my_attendance_requires_login(self):
+        """未登入看我的出席導向登入頁"""
+        r = self.client.get(reverse('events:my_attendance'))
         self.assertEqual(r.status_code, 302)
         self.assertIn('/accounts/login/', r['Location'])
 
-    def test_my_checkins_lists_only_started_rehearsals(self):
-        """只列已開始的排練，未來的不出現"""
+    def test_my_attendance_splits_upcoming_and_past(self):
+        """今天以前的排練在「過去」，之後的在「近期」可請假"""
         self.client.force_login(self.member)
-        r = self.client.get(reverse('events:my_checkins'))
-        self.assertContains(r, reverse('events:rehearsal_detail', args=[self.past.pk]))
-        self.assertNotContains(r, reverse('events:rehearsal_detail', args=[self.future.pk]))
+        r = self.client.get(reverse('events:my_attendance'))
+        self.assertEqual([row['rehearsal'] for row in r.context['rows']], [self.past])
+        self.assertEqual(r.context['upcoming'], [self.future])
 
-    def test_my_checkins_no_record_shows_not_checked_in(self):
-        """沒有出席紀錄列的已開始排練顯示「未簽到」，不預先建列"""
+    def test_my_attendance_no_record_is_absent(self):
+        """過去排練沒有出席紀錄＝缺席（請假已截止），不預先建列"""
         self.client.force_login(self.member)
-        r = self.client.get(reverse('events:my_checkins'))
-        self.assertContains(r, '未簽到')
+        r = self.client.get(reverse('events:my_attendance'))
+        self.assertEqual(r.context['rows'][0]['status'], 'absent')
+        self.assertEqual(r.context['absent'], 1)
         self.assertFalse(RehearsalAttendance.objects.filter(member=self.member).exists())
 
-    def test_my_checkins_shows_own_status_only(self):
+    def test_my_attendance_shows_own_status_only(self):
         """顯示自己的出席與簽到時間；別人的紀錄不影響自己"""
         other = User.objects.create_user(
             username='pm_other', email='pm_other@test.local', password='testpass123',
@@ -1940,22 +1919,36 @@ class PracticeMenuTest(TestCase):
             checked_in_at=timezone.now(),
         )
         self.client.force_login(self.member)
-        r = self.client.get(reverse('events:my_checkins'))
-        self.assertContains(r, '未簽到')
+        r = self.client.get(reverse('events:my_attendance'))
         self.assertEqual(r.context['present'], 0)
 
         RehearsalAttendance.objects.create(
             rehearsal=self.past, member=self.member, status=RehearsalAttendance.Status.PRESENT,
             checked_in_at=timezone.now(),
         )
-        r = self.client.get(reverse('events:my_checkins'))
-        self.assertNotContains(r, '未簽到')
+        r = self.client.get(reverse('events:my_attendance'))
         self.assertEqual(r.context['present'], 1)
+        self.assertEqual(r.context['absent'], 0)
         self.assertContains(r, '簽到')
+
+    def test_past_leave_shows_reason_and_result(self):
+        """過去的排練有請假時，附原因與審核結果"""
+        LeaveRequest.objects.create(
+            member=self.member, rehearsal=self.past, reason='期中考', status=LeaveRequest.Status.REJECTED)
+        self.client.force_login(self.member)
+        r = self.client.get(reverse('events:my_attendance'))
+        self.assertContains(r, '請假：期中考（拒絕')
+
+    def test_old_urls_redirect(self):
+        """舊網址（我的簽到記錄、我的請假）轉到我的出席"""
+        self.client.force_login(self.member)
+        for old in ('/events/checkin/mine/', '/events/leave/mine/'):
+            self.assertRedirects(self.client.get(old), reverse('events:my_attendance'),
+                                 status_code=302, fetch_redirect_response=False)
 
 
 class LeaveCancelAndEntryTest(TestCase):
-    """團員撤銷自己的請假、「我的請假」頁直接列近期排練可申請（2026-11 團員回饋）"""
+    """團員撤銷自己的請假、「我的出席」頁直接列近期排練可申請（2026-11 團員回饋）"""
 
     def setUp(self):
         self.member = User.objects.create_user(
@@ -1980,7 +1973,7 @@ class LeaveCancelAndEntryTest(TestCase):
             event=self.event, sequence=1, date=timezone.now() - timedelta(days=7),
             venue=self.venue,
         )
-        self.mine_url = reverse('events:my_leave_requests')
+        self.mine_url = reverse('events:my_attendance')
 
     def _cancel(self, leave):
         return self.client.post(reverse('events:leave_cancel', args=[leave.pk]))
@@ -2064,7 +2057,7 @@ class LeaveCancelAndEntryTest(TestCase):
         self.assertNotContains(r, reverse('events:leave_cancel', args=[old.pk]))
 
     def test_mine_lists_upcoming_rehearsals_with_apply_link(self):
-        """「我的請假」列出近期排練並可直接申請；已過的排練不列"""
+        """「我的出席」列出近期排練並可直接申請；已過的排練不列申請連結"""
         self.client.force_login(self.member)
         r = self.client.get(self.mine_url)
         self.assertContains(r, reverse('events:leave_request_create', args=[self.future.pk]))
@@ -2076,7 +2069,7 @@ class LeaveCancelAndEntryTest(TestCase):
         self.client.force_login(self.member)
         r = self.client.get(self.mine_url)
         self.assertNotContains(r, reverse('events:leave_request_create', args=[self.future.pk]))
-        self.assertContains(r, '已申請・待審核')
+        self.assertContains(r, '請假・待審核')
 
     def test_mine_upcoming_excludes_cancelled_event(self):
         """已取消演出的排練不列在近期排練"""
@@ -2176,7 +2169,7 @@ class RehearsalRollCallTest(TestCase):
         self.assertEqual(self._status(build_roll_call(self.rehearsal), self.member), 'present')
 
     def test_no_record_after_deadline_is_absent(self):
-        """請假截止後仍沒有紀錄 → 缺席（與出席報表規則相同）"""
+        """請假截止後仍沒有紀錄 → 缺席（與出席統計規則相同）"""
         from apps.events.roll_call import build_roll_call
 
         self.assertEqual(self._status(build_roll_call(self.past), self.member), 'absent')

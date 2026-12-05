@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{{ event.name }} 排練出席報表 — 百韻管樂團{% endblock %}
+{% block title %}{{ event.name }} 出席統計 — 百韻管樂團{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -22,18 +22,35 @@
   <ol class="breadcrumb">
     <li class="breadcrumb-item"><a href="{% url 'events:event_list' %}">演出活動</a></li>
     <li class="breadcrumb-item"><a href="{% url 'events:event_detail' event.pk %}">{{ event.name }}</a></li>
-    <li class="breadcrumb-item active">排練出席報表</li>
+    <li class="breadcrumb-item active">出席統計</li>
   </ol>
 </nav>
 
-<div class="d-flex align-items-center justify-content-between mb-4">
+{% comment %}
+出席統計：原「排練出席報表」與「請假統計」合併（2026-12-05）。出席狀態之外，
+另列待審核的請假，以及每人請假申請的核准／待審／拒絕次數。
+{% endcomment %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
   <div>
-    <h2 class="mb-0">排練出席報表</h2>
-    <p class="text-muted mb-0">{{ event.name }}</p>
+    <h2 class="mb-0">出席統計</h2>
+    <p class="text-muted mb-0 d-none d-print-block">{{ event.name }}</p>
   </div>
-  <button class="btn btn-outline-secondary d-print-none" onclick="window.print()">
-    <i class="bi bi-printer"></i> 列印
-  </button>
+  <div class="d-flex flex-wrap align-items-center gap-2 d-print-none">
+    <label class="visually-hidden" for="event-switch">演出活動</label>
+    <select id="event-switch" class="form-select form-select-sm w-auto" onchange="location.href = this.value">
+      {% for ev in events %}
+      <option value="{% url 'events:attendance_report' ev.pk %}"{% if ev.pk == event.pk %} selected{% endif %}>
+        {{ ev.name }}（{{ ev.performance_date|date:"Y/m/d" }}）
+      </option>
+      {% endfor %}
+    </select>
+    <a href="{% url 'events:leave_review_list' %}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-calendar-check"></i> 請假審核
+    </a>
+    <button class="btn btn-outline-secondary btn-sm" onclick="window.print()">
+      <i class="bi bi-printer"></i> 列印
+    </button>
+  </div>
 </div>
 
 {% if not rehearsals %}
@@ -53,6 +70,7 @@
         <th class="text-danger">缺席</th>
         <th class="text-secondary">無紀錄</th>
         <th>合計</th>
+        <th class="text-info-emphasis" title="還沒審核的請假申請（核准後才算進「請假」）">請假待審</th>
       </tr>
     </thead>
     <tbody>
@@ -65,6 +83,7 @@
         <td class="status-absent">{{ rehearsal.stats.absent }}</td>
         <td class="status-none">{{ rehearsal.stats.no_record }}</td>
         <td>{{ rehearsal.stats.present|add:rehearsal.stats.leave|add:rehearsal.stats.absent|add:rehearsal.stats.no_record }}</td>
+        <td class="{% if rehearsal.stats.pending_leave %}text-info-emphasis fw-semibold{% else %}text-muted{% endif %}">{{ rehearsal.stats.pending_leave }}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -94,6 +113,7 @@
         </th>
         {% endfor %}
         <th style="min-width:80px;">出席率</th>
+        <th class="text-nowrap" title="請假申請次數：核准／待審／拒絕">請假申請<br><small class="text-muted fw-normal">核准／待審／拒絕</small></th>
       </tr>
     </thead>
     <tbody>
@@ -126,6 +146,15 @@
             <span class="text-muted">—</span>
           {% endif %}
         </td>
+        <td class="text-nowrap small">
+          {% with l=row.leaves %}
+          {% if l.approved or l.pending or l.rejected %}
+            <span class="text-success">{{ l.approved }}</span>／<span class="text-info-emphasis">{{ l.pending }}</span>／<span class="text-danger">{{ l.rejected }}</span>
+          {% else %}
+            <span class="text-muted">—</span>
+          {% endif %}
+          {% endwith %}
+        </td>
       </tr>
       {% endfor %}
     </tbody>
@@ -133,7 +162,7 @@
 </div>
 
 <p class="text-muted small mt-2 d-print-none">
-  出席率僅計算 QR 簽到紀錄（出席），不含無紀錄場次。
+  出席率＝出席場數／排練場數（含 QR 簽到與幹部補點名）。請假申請次數含尚未審核與被拒絕的申請。
 </p>
 
 {% endif %}

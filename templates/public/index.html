@@ -15,7 +15,7 @@
     <div>
       你申請的「{{ leave.rehearsal.event.name }} 第 {{ leave.rehearsal.sequence }} 次排練」請假，
       已{% if leave.status == 'approved' %}核准{% else %}被拒絕{% endif %}。
-      <a href="{% url 'events:my_leave_requests' %}" class="alert-link ms-2">查看詳情 →</a>
+      <a href="{% url 'events:my_attendance' %}" class="alert-link ms-2">查看詳情 →</a>
     </div>
   </div>
   {% endfor %}
@@ -101,7 +101,7 @@
             </li>
             {% endfor %}
           </ul>
-          <a href="{% url 'events:my_leave_requests' %}" class="btn btn-sm btn-outline-secondary">查看全部</a>
+          <a href="{% url 'events:my_attendance' %}" class="btn btn-sm btn-outline-secondary">查看全部</a>
         {% else %}
           <p class="text-muted mb-0">你目前沒有待審核的請假。</p>
         {% endif %}

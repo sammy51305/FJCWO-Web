@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+
+{% block title %}我的出席 — 百韻管樂團{% endblock %}
+
+{% block content %}
+{% comment %}
+「我的簽到記錄」與「我的請假」合併（2026-12-05）：近期排練可請假／撤銷，過去排練看出席狀態與請假結果。
+{% endcomment %}
+<h2 class="mb-1">我的出席</h2>
+{% if total %}
+<p class="mb-4">
+  過去 {{ total }} 場：
+  <span class="badge bg-success">出席 {{ present }}</span>
+  <span class="badge bg-warning text-dark">請假 {{ leave }}</span>
+  <span class="badge bg-danger">缺席 {{ absent }}</span>
+</p>
+{% else %}
+<p class="text-muted mb-4">請假、撤銷請假，以及查看自己每場排練的出席狀態。</p>
+{% endif %}
+
+<h5 class="mb-3"><i class="bi bi-calendar-event me-1"></i>近期排練</h5>
+{% if upcoming %}
+<div class="list-group mb-5">
+  {% for r in upcoming %}
+  <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div>
+      <div class="fw-semibold">{{ r.date|date:"Y/m/d（D）H:i" }}</div>
+      <div class="small text-muted">
+        <a href="{% url 'events:rehearsal_detail' r.pk %}" class="text-reset">{{ r.event.name }}・第 {{ r.sequence }} 次排練</a>・{{ r.venue.name }}
+      </div>
+      {% if r.my_leave %}
+      <div class="small mt-1">
+        請假原因：{{ r.my_leave.reason }}{% if r.my_leave.reviewed_by %}（{{ r.my_leave.reviewed_by.name }} 審核）{% endif %}
+      </div>
+      {% endif %}
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      {% if r.my_attendance.status == 'present' %}
+        <span class="badge bg-success">已簽到{% if r.my_attendance.checked_in_at %} {{ r.my_attendance.checked_in_at|date:"H:i" }}{% endif %}</span>
+      {% elif r.my_leave %}
+        <span class="badge {% if r.my_leave.status == 'approved' %}bg-success{% elif r.my_leave.status == 'rejected' %}bg-danger{% else %}bg-secondary{% endif %}">
+          請假・{{ r.my_leave.get_status_display }}
+        </span>
+        {% if r.my_leave.status != 'rejected' %}
+        <form method="post" action="{% url 'events:leave_cancel' r.my_leave.pk %}" class="d-inline"
+              onsubmit="return confirm('確定要撤銷這筆請假申請嗎？');">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-sm btn-outline-danger py-0">撤銷</button>
+        </form>
+        {% endif %}
+      {% else %}
+        <a href="{% url 'events:leave_request_create' r.pk %}" class="btn btn-sm btn-outline-primary">申請請假</a>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<p class="text-muted mb-5">目前沒有可以請假的近期排練。</p>
+{% endif %}
+
+<h5 class="mb-3"><i class="bi bi-clock-history me-1"></i>過去的排練</h5>
+{% if rows %}
+<div class="list-group mb-3">
+  {% for row in rows %}
+  {% with r=row.rehearsal %}
+  <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div>
+      <a href="{% url 'events:rehearsal_detail' r.pk %}" class="text-reset text-decoration-none">
+        <span class="fw-semibold">{{ r.date|date:"Y/m/d（D）" }}</span>
+        {{ r.event.name }} › 第 {{ r.sequence }} 次
+      </a>
+      <span class="text-muted small ms-1">{{ r.venue.name }}</span>
+      {% if row.leave %}
+      <div class="small text-muted mt-1">
+        請假：{{ row.leave.reason }}（{{ row.leave.get_status_display }}{% if row.leave.reviewed_by %}・{{ row.leave.reviewed_by.name }}{% endif %}）
+      </div>
+      {% endif %}
+    </div>
+    <span class="text-nowrap">
+      {% if row.status == 'present' %}
+        {% if row.checked_in_at %}<span class="text-muted small me-2">{{ row.checked_in_at|date:"H:i" }} 簽到</span>{% endif %}
+        <span class="badge bg-success">出席</span>
+      {% elif row.status == 'leave' %}
+        <span class="badge bg-warning text-dark">請假</span>
+      {% else %}
+        <span class="badge bg-danger">缺席</span>
+      {% endif %}
+    </span>
+  </div>
+  {% endwith %}
+  {% endfor %}
+</div>
+
+{% if page.has_other_pages %}
+<nav aria-label="分頁">
+  <ul class="pagination">
+    {% if page.has_previous %}
+    <li class="page-item"><a class="page-link" href="?page={{ page.previous_page_number }}">上一頁</a></li>
+    {% endif %}
+    <li class="page-item disabled"><span class="page-link">{{ page.number }} / {{ page.paginator.num_pages }}</span></li>
+    {% if page.has_next %}
+    <li class="page-item"><a class="page-link" href="?page={{ page.next_page_number }}">下一頁</a></li>
+    {% endif %}
+  </ul>
+</nav>
+{% endif %}
+{% else %}
+<p class="text-muted">還沒有進行過的排練。</p>
+{% endif %}
+{% endblock %}

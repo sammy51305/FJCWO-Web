@@ -176,7 +176,7 @@ QR 圖片編碼的是 `request.build_absolute_uri()`——也就是**幹部當�
 | 排練出席 | `/events/<rehearsal_pk>/attendance/` | 出席／請假／缺席 |
 | 財產借用現況 | `/assets/borrows/` | **逾期會標警示** |
 | 團費收繳狀況 | `/finance/membership/` | 按期別看全團 |
-| 請假統計 | `/events/leave/stats/` | |
+| 請假統計（已併入出席統計） | `/events/leave/stats/` | 轉到最近一場演出的出席統計 |
 | 團員通訊錄名冊 | `/accounts/directory/report/` | 按樂器分組 |
 
 > **講**：這幾張都可以直接列印，開會、交接、報帳都用得到。
