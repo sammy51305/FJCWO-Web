@@ -197,6 +197,12 @@
             </span>
             {% endif %}
             {% if user.is_officer %}
+            {% if rehearsal.date <= now %}
+            <a href="{% url 'events:rehearsal_roll_call_edit' rehearsal.pk %}" class="btn btn-sm btn-outline-primary d-print-none"
+               title="補登或更正這場的出席／請假／缺席">
+              <i class="bi bi-pencil-square"></i> 補點名
+            </a>
+            {% endif %}
             <a href="{% url 'events:rehearsal_edit' rehearsal.pk %}" class="btn btn-sm btn-outline-secondary d-print-none">
               <i class="bi bi-pencil"></i>
             </a>
