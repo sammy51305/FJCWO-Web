@@ -264,7 +264,7 @@ class LinePushSwitchTest(TestCase):
 
 
 class CopyLineMessageTest(TestCase):
-    """「複製…到 LINE」：幹部在公告、演出活動、排練頁看得到按鈕與預覽，內容和推播共用；團員看不到"""
+    """「複製…訊息」（懸停說明：複製到 LINE 群組用）：幹部在公告、演出活動、排練頁看得到按鈕與預覽，內容和推播共用；團員看不到"""
 
     def setUp(self):
         from django.utils import timezone
@@ -293,9 +293,9 @@ class CopyLineMessageTest(TestCase):
             content='<p>注意事項</p><ol><li data-list="ordered"><span class="ql-ui"></span>帶譜架</li></ol>')
         # (網址, 按鈕文字, 訊息開頭)：按鈕寫明複製的是什麼
         self.pages = [
-            (reverse('announcements:announcement_detail', args=[self.announcement.pk]), '複製公告到 LINE', '📢 週六排練'),
-            (reverse('events:event_detail', args=[self.event.pk]), '複製演出資訊到 LINE', '🎼 演出活動：複製音樂會'),
-            (reverse('events:rehearsal_detail', args=[self.rehearsal.pk]), '複製排練資訊到 LINE', '📋 排練資訊：'),
+            (reverse('announcements:announcement_detail', args=[self.announcement.pk]), '複製公告訊息', '📢 週六排練'),
+            (reverse('events:event_detail', args=[self.event.pk]), '複製演出訊息', '🎼 演出活動：複製音樂會'),
+            (reverse('events:rehearsal_detail', args=[self.rehearsal.pk]), '複製排練通知', '📋 排練資訊：'),
         ]
 
     def test_officer_sees_button_with_message(self):
@@ -317,12 +317,36 @@ class CopyLineMessageTest(TestCase):
             self.assertNotContains(r, label, msg_prefix=url)
             self.assertNotContains(r, 'data-copy-target', msg_prefix=url)
 
+    def test_announcement_list_has_button_per_item(self):
+        """公告列表每則都有複製按鈕（幹部），附懸停預覽用的資料；團員看不到"""
+        list_url = reverse('announcements:announcement_list')
+        self.client.force_login(self.officer)
+        r = self.client.get(list_url)
+        self.assertContains(r, 'data-copy-target="line-msg-announcement-%d"' % self.announcement.pk)
+        self.assertContains(r, 'data-copy-preview="line-msg-announcement-%d"' % self.announcement.pk)
+        self.assertContains(r, '已排成 LINE 訊息格式')
+        self.assertContains(r, 'id="copy-line-modal"')
+        self.assertContains(r, '📢 週六排練')
+        self.client.force_login(self.member)
+        self.assertNotContains(self.client.get(list_url), 'data-copy-target')
+
+    def test_hints_say_what_is_copied(self):
+        """懸停說明寫清楚複製的內容（演出、排練各自說明）"""
+        self.client.force_login(self.officer)
+        self.assertContains(self.client.get(self.pages[1][0]), '演出名稱、類型、日期、場地的通知')
+        self.assertContains(self.client.get(self.pages[2][0]), '這次排練的日期、地點通知')
+
+    def test_member_has_no_modal(self):
+        """團員頁面不載入預覽小視窗"""
+        self.client.force_login(self.member)
+        self.assertNotContains(self.client.get(reverse('public:index')), 'copy-line-modal')
+
     def test_event_button_inside_info_card(self):
         """演出活動的複製按鈕放在「演出資訊」框裡（2026-12-06 回饋：放標題列看不出複製的是什麼）"""
         self.client.force_login(self.officer)
         html = self.client.get(reverse('events:event_detail', args=[self.event.pk])).content.decode()
         info = html.index('演出資訊</div>')
-        self.assertGreater(html.index('複製演出資訊到 LINE'), info)
+        self.assertGreater(html.index('複製演出訊息'), info)
 
     @override_settings(SITE_URL='https://fjcwo.example')
     def test_uses_site_url(self):

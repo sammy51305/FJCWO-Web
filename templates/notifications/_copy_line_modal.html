@@ -1,0 +1,23 @@
+{% comment %}
+「複製…訊息」的共用預覽小視窗：base.html 對幹部載入一次，各頁的「預覽」按鈕把內容填進來（static/js/copy-text.js）。
+{% endcomment %}
+<div class="modal fade" id="copy-line-modal" tabindex="-1" aria-labelledby="copy-line-modal-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fs-6" id="copy-line-modal-title">預覽</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+      </div>
+      <div class="modal-body">
+        <p class="small text-muted mb-2">貼到 LINE 群組後的樣子：</p>
+        <pre class="border rounded bg-body-tertiary p-3 mb-0 small" style="white-space: pre-wrap;" data-copy-modal-text></pre>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-success btn-sm" data-copy-target="">
+          <i class="bi bi-clipboard"></i> <span data-copy-label>複製</span>
+        </button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">關閉</button>
+      </div>
+    </div>
+  </div>
+</div>

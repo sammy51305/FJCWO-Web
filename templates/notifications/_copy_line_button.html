@@ -1,20 +1,17 @@
 {% comment %}
-「複製 LINE 訊息」按鈕＋可展開的預覽（由 line_tags.copy_line_button 產生）。
-整塊是區塊元素：預覽在按鈕下方整列展開，不會把同一列的其他按鈕撐高（2026-12-06 回饋）。
-預覽的 <pre> 就是複製來源（收合時仍在頁面上）：看到什麼、貼到 LINE 就是什麼。
+「複製…訊息」＋「預覽」（由 line_tags.copy_line_button 產生，2026-12-06 回饋）。
+- 複製鈕懸停（手機長按）顯示說明：複製的是什麼、已排成 LINE 訊息格式。
+- 預覽鈕打開共用的小視窗（notifications/_copy_line_modal.html），顯示貼到 LINE 後的樣子，視窗裡也能複製。
+兩者都取自下面隱藏的 <pre>：看到什麼、貼到 LINE 就是什麼。行為在 static/js/copy-text.js。
 {% endcomment %}
-<div class="d-print-none">
-  <div class="d-flex flex-wrap align-items-center gap-2">
-    <button type="button" class="btn btn-outline-success btn-sm text-nowrap" data-copy-target="{{ uid }}"
-            title="複製後貼到 LINE 群組（人發的訊息不扣 LINE 額度）">
-      <i class="bi bi-clipboard"></i> <span data-copy-label>{{ label }}</span>
-    </button>
-    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" data-bs-toggle="collapse"
-            data-bs-target="#{{ uid }}-preview" aria-expanded="false" aria-controls="{{ uid }}-preview">
-      預覽訊息
-    </button>
-  </div>
-  <div class="collapse" id="{{ uid }}-preview">
-    <pre id="{{ uid }}" class="border rounded bg-body-tertiary p-2 mt-2 mb-0 small" style="white-space: pre-wrap; max-width: 36rem;">{{ text }}</pre>
-  </div>
-</div>
+<span class="d-inline-flex align-items-center gap-1 d-print-none">
+  <button type="button" class="btn btn-outline-success btn-sm text-nowrap" data-copy-target="{{ uid }}"
+          data-bs-toggle="tooltip" data-bs-title="{{ hint }}">
+    <i class="bi bi-clipboard"></i> <span data-copy-label>{{ label }}</span>
+  </button>
+  <button type="button" class="btn btn-outline-secondary btn-sm text-nowrap" data-copy-preview="{{ uid }}"
+          data-preview-title="{{ label }}（預覽）">
+    <i class="bi bi-eye"></i> 預覽
+  </button>
+  <pre id="{{ uid }}" class="d-none">{{ text }}</pre>
+</span>
