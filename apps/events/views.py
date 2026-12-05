@@ -1,5 +1,6 @@
 import base64
 import io
+import logging
 import uuid
 from collections import defaultdict
 
@@ -24,6 +25,9 @@ from .models import (
     EventPartFolder, LeaveRequest, PerformanceAttendance, PerformanceEvent,
     Rehearsal, RehearsalAttendance, RehearsalQRToken, Setlist,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 @login_required
@@ -120,6 +124,72 @@ def rehearsal_roll_call(request, pk):
         'rehearsal': rehearsal,
         'roll_call': build_roll_call(rehearsal),
         'now': timezone.now(),
+    })
+
+
+# 補點名可以選的狀態（就是出席紀錄的三種）；「請假待審核／未簽到」是推算出來的，不能直接選
+EDITABLE_STATUSES = RehearsalAttendance.Status.choices
+
+
+@login_required
+def rehearsal_roll_call_edit(request, pk):
+    """
+    補點名（幹部）：已開始的排練，直接設定每位團員的出席／請假／缺席。
+
+    2026-12 需求：系統上線前的出席紀錄因當時團員還沒審核而沒匯入，要能手動補；
+    也用在現場忘了簽到、事後更正。只能選「出席／請假／缺席」三種寫進 RehearsalAttendance；
+    沒選的人不動（不會刪掉既有紀錄）。改成非出席時清掉簽到時間，免得點名表顯示矛盾。
+    每筆異動記進 log（誰、何時、把誰從什麼改成什麼），事後查得到。
+    """
+    rehearsal = get_object_or_404(Rehearsal.objects.select_related('event', 'venue'), pk=pk)
+    if not request.user.is_officer:
+        messages.error(request, '權限不足。')
+        return redirect('events:rehearsal_detail', pk=pk)
+    if rehearsal.date > timezone.now():
+        messages.error(request, '排練還沒開始，不能補點名。請假請走請假申請。')
+        return redirect('events:rehearsal_roll_call', pk=pk)
+
+    roll_call = build_roll_call(rehearsal)
+    records = {
+        a.member_id: a for a in RehearsalAttendance.objects.filter(rehearsal=rehearsal)
+    }
+    valid = {code for code, _ in EDITABLE_STATUSES}
+
+    if request.method == 'POST':
+        changed = 0
+        for person in roll_call['people']:
+            member = person['member']
+            value = request.POST.get(f'status_{member.pk}', '')
+            if value not in valid:
+                continue
+            record = records.get(member.pk)
+            old = record.status if record else None
+            if old == value:
+                continue
+            if record is None:
+                record = RehearsalAttendance(rehearsal=rehearsal, member=member)
+            record.status = value
+            if value != RehearsalAttendance.Status.PRESENT:
+                record.checked_in_at = None
+            record.save()
+            changed += 1
+            logger.info('補點名：%s（id=%s）把 %s（id=%s）在 %s 由 %s 改為 %s',
+                        request.user.name, request.user.pk, member.name, member.pk,
+                        rehearsal, old or '無紀錄', value)
+        if changed:
+            messages.success(request, f'已更新 {changed} 人的點名。')
+        else:
+            messages.info(request, '沒有任何變更。')
+        return redirect('events:rehearsal_roll_call', pk=pk)
+
+    people = sorted(roll_call['people'], key=lambda p: (p['inst_rank'], p['member'].name))
+    for person in people:
+        record = records.get(person['member'].pk)
+        person['current'] = record.status if record else ''
+    return render(request, 'events/rehearsal_roll_call_edit.html', {
+        'rehearsal': rehearsal,
+        'people': people,
+        'choices': EDITABLE_STATUSES,
     })
 
 

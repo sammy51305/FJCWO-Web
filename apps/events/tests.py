@@ -2308,3 +2308,96 @@ class RehearsalRollCallTest(TestCase):
         self.client.force_login(self.member)
         r = self.client.get(reverse('events:rehearsal_detail', args=[self.past.pk]))
         self.assertNotIn('這場誰會來', r.content.decode())
+
+
+class RehearsalRollCallEditTest(TestCase):
+    """補點名：幹部／管理員可直接設定已開始排練的出席／請假／缺席，團員不行，未開始的排練不行"""
+
+    def setUp(self):
+        self.officer = User.objects.create_user(
+            username='rce_officer', email='rce_officer@test.local', password='x',
+            name='補點名幹部', role=User.Role.OFFICER)
+        self.admin = User.objects.create_user(
+            username='rce_admin', email='rce_admin@test.local', password='x',
+            name='補點名管理員', role=User.Role.ADMIN)
+        self.member = User.objects.create_user(
+            username='rce_member', email='rce_member@test.local', password='x',
+            name='補點名團員', role=User.Role.MEMBER)
+        self.other = User.objects.create_user(
+            username='rce_other', email='rce_other@test.local', password='x',
+            name='補點名團員二', role=User.Role.MEMBER)
+        venue = Venue.objects.create(name='補點名場地', type=Venue.Type.REHEARSAL)
+        event = PerformanceEvent.objects.create(
+            name='補點名演出', type=PerformanceEvent.Type.CONCERT,
+            performance_date=timezone.now() + timedelta(days=30), performance_venue=venue)
+        self.past = Rehearsal.objects.create(
+            event=event, sequence=1, venue=venue, date=timezone.now() - timedelta(days=7))
+        self.future = Rehearsal.objects.create(
+            event=event, sequence=2, venue=venue, date=timezone.now() + timedelta(days=7))
+        self.url = reverse('events:rehearsal_roll_call_edit', args=[self.past.pk])
+
+    def _status(self, member):
+        record = RehearsalAttendance.objects.filter(rehearsal=self.past, member=member).first()
+        return record.status if record else None
+
+    def test_officer_sets_statuses_and_logs(self):
+        """幹部送出後寫入出席紀錄，沒選的人不動，每筆異動記 log"""
+        self.client.force_login(self.officer)
+        with self.assertLogs('apps.events.views', level='INFO') as logs:
+            r = self.client.post(self.url, {f'status_{self.member.pk}': 'present'})
+        self.assertRedirects(r, reverse('events:rehearsal_roll_call', args=[self.past.pk]))
+        self.assertEqual(self._status(self.member), 'present')
+        self.assertIsNone(self._status(self.other))
+        self.assertTrue(any('補點名幹部' in line and '補點名團員' in line for line in logs.output))
+
+    def test_admin_can_edit(self):
+        """管理員也能補點名"""
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+        self.client.post(self.url, {f'status_{self.member.pk}': 'leave'})
+        self.assertEqual(self._status(self.member), 'leave')
+
+    def test_change_existing_clears_checkin_time(self):
+        """出席改成缺席：更新原紀錄並清掉簽到時間"""
+        RehearsalAttendance.objects.create(
+            rehearsal=self.past, member=self.member,
+            status=RehearsalAttendance.Status.PRESENT, checked_in_at=timezone.now())
+        self.client.force_login(self.officer)
+        self.client.post(self.url, {f'status_{self.member.pk}': 'absent'})
+        record = RehearsalAttendance.objects.get(rehearsal=self.past, member=self.member)
+        self.assertEqual(record.status, 'absent')
+        self.assertIsNone(record.checked_in_at)
+
+    def test_invalid_value_ignored(self):
+        """不合法的值（如 pending）不寫入"""
+        self.client.force_login(self.officer)
+        self.client.post(self.url, {f'status_{self.member.pk}': 'pending'})
+        self.assertIsNone(self._status(self.member))
+
+    def test_member_forbidden(self):
+        """一般團員不能補點名"""
+        self.client.force_login(self.member)
+        r = self.client.post(self.url, {f'status_{self.member.pk}': 'present'})
+        self.assertRedirects(r, reverse('events:rehearsal_detail', args=[self.past.pk]))
+        self.assertIsNone(self._status(self.member))
+
+    def test_future_rehearsal_blocked(self):
+        """還沒開始的排練不能補點名，點名表也不顯示按鈕"""
+        self.client.force_login(self.officer)
+        url = reverse('events:rehearsal_roll_call_edit', args=[self.future.pk])
+        r = self.client.post(url, {f'status_{self.member.pk}': 'present'})
+        self.assertRedirects(r, reverse('events:rehearsal_roll_call', args=[self.future.pk]))
+        self.assertFalse(RehearsalAttendance.objects.filter(rehearsal=self.future).exists())
+        page = self.client.get(reverse('events:rehearsal_roll_call', args=[self.future.pk]))
+        self.assertNotContains(page, url)
+        page = self.client.get(reverse('events:rehearsal_roll_call', args=[self.past.pk]))
+        self.assertContains(page, self.url)
+
+    def test_form_shows_members_with_current_status(self):
+        """表單列出團員，既有紀錄預先選好"""
+        RehearsalAttendance.objects.create(
+            rehearsal=self.past, member=self.member, status=RehearsalAttendance.Status.LEAVE)
+        self.client.force_login(self.officer)
+        r = self.client.get(self.url)
+        self.assertContains(r, '補點名團員二')
+        self.assertContains(r, f'id="s{self.member.pk}_leave" autocomplete="off"\n                     data-initial="1" checked')
