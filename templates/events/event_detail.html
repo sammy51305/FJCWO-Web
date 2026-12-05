@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load line_tags %}
 
 {% block title %}{{ event.name }} — 百韻管樂團{% endblock %}
 
@@ -24,6 +25,7 @@
   <a href="{% url 'events:event_edit' event.pk %}" class="btn btn-outline-secondary btn-sm ms-2 d-print-none">
     <i class="bi bi-pencil"></i> 編輯活動
   </a>
+  <span class="ms-2">{% copy_line_button event %}</span>
   {% endif %}
   {% if user.is_superuser or user.is_admin_role %}
   <form method="post" action="{% url 'events:event_delete' event.pk %}" class="d-inline d-print-none">
