@@ -1,7 +1,8 @@
-"""「複製 LINE 訊息」按鈕：{% load line_tags %}{% copy_line_button 物件 %}
+"""「複製…訊息」＋「預覽」按鈕：{% load line_tags %}{% copy_line_button 物件 %}
 
 依物件種類（公告／演出活動／排練）取 messages.py 的訊息文字，和自動推播的內容一致。
-按鈕與預覽的樣子在 notifications/_copy_line_button.html，複製動作在 static/js/copy-text.js。
+按鈕在 notifications/_copy_line_button.html，共用預覽小視窗在 _copy_line_modal.html（base.html 對幹部載入），
+複製、懸停說明與預覽的行為在 static/js/copy-text.js。
 """
 from django import template
 
@@ -12,19 +13,22 @@ from ..messages import announcement_message, event_message, rehearsal_message
 
 register = template.Library()
 
-# 物件種類 → (訊息產生器, 按鈕文字)。按鈕寫明複製的是什麼（2026-12-06 回饋：只寫「複製 LINE 訊息」看不出內容）
+# 物件種類 → (訊息產生器, 按鈕文字, 懸停說明)。按鈕寫明複製的是什麼，說明講清楚內容與「已排成 LINE 格式」
+# （2026-12-06 回饋：只寫「複製 LINE 訊息」看不出複製的是什麼，排練頁尤其看不懂）
+_LINE_FORMAT = '已排成 LINE 訊息格式，按下後直接貼到群組'
 _BUILDERS = {
-    Announcement: (announcement_message, '複製公告到 LINE'),
-    PerformanceEvent: (event_message, '複製演出資訊到 LINE'),
-    Rehearsal: (rehearsal_message, '複製排練資訊到 LINE'),
+    Announcement: (announcement_message, '複製公告訊息', _LINE_FORMAT),
+    PerformanceEvent: (event_message, '複製演出訊息', f'演出名稱、類型、日期、場地的通知，{_LINE_FORMAT}'),
+    Rehearsal: (rehearsal_message, '複製排練通知', f'這次排練的日期、地點通知，{_LINE_FORMAT}'),
 }
 
 
 @register.inclusion_tag('notifications/_copy_line_button.html', takes_context=True)
 def copy_line_button(context, obj):
-    build, label = _BUILDERS[type(obj)]
+    build, label, hint = _BUILDERS[type(obj)]
     return {
         'text': build(obj, request=context.get('request')),
         'label': label,
+        'hint': hint,
         'uid': f'line-msg-{type(obj).__name__.lower()}-{obj.pk}',
     }

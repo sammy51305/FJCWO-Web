@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load line_tags %}
 
 {% block title %}公告 — 百韻管樂團{% endblock %}
 
@@ -27,16 +28,24 @@
   {% if section.items %}
     <div class="list-group">
       {% for ann in section.items %}
-      <a href="{% url 'announcements:announcement_detail' ann.pk %}"
-         class="list-group-item list-group-item-action py-3">
+      {% comment %} 整列可點（stretched-link）；幹部的複製按鈕疊在連結上方，點它不會進公告 {% endcomment %}
+      <div class="list-group-item list-group-item-action py-3 position-relative">
         <div class="d-flex justify-content-between align-items-start">
-          <span class="fw-semibold">{{ ann.title }}</span>
+          <a href="{% url 'announcements:announcement_detail' ann.pk %}"
+             class="fw-semibold text-reset text-decoration-none stretched-link">{{ ann.title }}</a>
           <small class="text-muted text-nowrap ms-3">{{ ann.published_at|date:"Y/m/d" }}</small>
         </div>
-        {% if ann.event_date %}
-          <small class="text-muted"><i class="bi bi-calendar-event"></i> 活動日期：{{ ann.event_date|date:"Y/m/d" }}</small>
-        {% endif %}
-      </a>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+          {% if ann.event_date %}
+            <small class="text-muted"><i class="bi bi-calendar-event"></i> 活動日期：{{ ann.event_date|date:"Y/m/d" }}</small>
+          {% else %}
+            <span></span>
+          {% endif %}
+          {% if user.is_officer %}
+          <span class="position-relative" style="z-index: 2;">{% copy_line_button ann %}</span>
+          {% endif %}
+        </div>
+      </div>
       {% endfor %}
     </div>
   {% else %}
