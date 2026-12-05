@@ -180,6 +180,12 @@ LOGOUT_REDIRECT_URL = '/'
 # 換網址時跟 DJANGO_ALLOWED_HOSTS、DJANGO_CSRF_TRUSTED_ORIGINS 一起改。沒設就不附網址。
 SITE_URL = os.environ.get('SITE_URL', '').strip().rstrip('/')
 
+# LINE Bot 自動推播的總開關（2026-12-05 起預設關閉）。
+# LINE 依收件人數計費：推一次到 58 人的團員群就扣 58 則，免費方案每月只有 200 則，
+# 所以改由幹部用各頁的「複製 LINE 訊息」自己貼到群組（人發的訊息不扣額度）。
+# 程式保留，要恢復時在 .env 設 LINE_PUSH_ENABLED=True 即可；檢查只在 push_line_message 一處。
+LINE_PUSH_ENABLED = os.environ.get('LINE_PUSH_ENABLED', 'False') == 'True'
+
 # Google 帳號登入（apps/accounts/google_auth.py）。兩個都填才啟用，否則登入頁不顯示按鈕。
 # 只能登入既有團員帳號（以已驗證 email 比對），不會自動建帳號。
 # Google Cloud Console 的「已授權的重新導向 URI」要登記 <網站網址>/accounts/login/google/callback/

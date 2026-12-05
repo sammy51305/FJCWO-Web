@@ -16,7 +16,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.models import InstrumentFamily, User
-from apps.notifications.utils import fmt_dt, push_line_message
+from apps.notifications.messages import CHANGED, NEW, event_message, rehearsal_message
+from apps.notifications.utils import push_line_message
 from apps.public.models import Venue
 from apps.scores.models import Score, normalize_drive_url, validate_drive_url
 
@@ -895,11 +896,7 @@ def event_create(request):
                 performance_venue=venue,
                 status=status,
             )
-            push_line_message(
-                f'🎼 新演出活動：{event.name}\n'
-                f'類型：{event.get_type_display()}\n'
-                f'預定日期：{fmt_dt(event.performance_date)}'
-            )
+            push_line_message(event_message(event, NEW, request))
             messages.success(request, f'演出活動《{name}》已建立。')
             return redirect('events:event_detail', pk=event.pk)
 
@@ -960,11 +957,7 @@ def event_edit(request, pk):
             event.status = status
             event.save()
             if date_changed:
-                push_line_message(
-                    f'🎼 演出活動異動：{event.name}\n'
-                    f'日期：{fmt_dt(event.performance_date)}\n'
-                    f'場地：{venue.name}'
-                )
+                push_line_message(event_message(event, CHANGED, request))
             messages.success(request, f'演出活動《{name}》已更新。')
             return redirect('events:event_detail', pk=event.pk)
 
@@ -1022,11 +1015,7 @@ def rehearsal_create(request, event_pk):
                 date=dt,
                 venue=venue,
             )
-            push_line_message(
-                f'📋 新增排練：{rehearsal}\n'
-                f'日期：{fmt_dt(rehearsal.date)}\n'
-                f'地點：{venue.name}'
-            )
+            push_line_message(rehearsal_message(rehearsal, NEW, request))
             messages.success(request, f'第 {sequence} 次排練已新增。')
             return redirect('events:event_detail', pk=event.pk)
 
@@ -1084,11 +1073,7 @@ def rehearsal_edit(request, pk):
             rehearsal.venue = venue
             rehearsal.save()
             if date_changed:
-                push_line_message(
-                    f'📋 排練資訊異動：{rehearsal}\n'
-                    f'日期：{fmt_dt(rehearsal.date)}\n'
-                    f'地點：{venue.name}'
-                )
+                push_line_message(rehearsal_message(rehearsal, CHANGED, request))
             messages.success(request, f'排練資訊已更新。')
             return redirect('events:event_detail', pk=event.pk)
 

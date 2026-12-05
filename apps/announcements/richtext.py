@@ -8,6 +8,7 @@
 舊公告是純文字（不以 `<` 開頭），顯示時跳脫後一行轉成一個段落，不會被當成 HTML。
 """
 import re
+from html.parser import HTMLParser
 
 import nh3
 from django.utils.html import escape
@@ -94,3 +95,107 @@ def render_content(content):
     # 這樣顯示時的空行間距與在編輯器裡打開時一致
     lines = (content or '').replace('\r\n', '\n').split('\n')
     return mark_safe(''.join(f'<p>{escape(line) or "<br>"}</p>' for line in lines))
+
+
+# ---- 轉成貼到 LINE 群組用的純文字（2026-12-05）----
+# LINE 訊息只有純文字：粗體、顏色、字級都會消失，但「換行、空行、清單、縮排」要留住，
+# 否則貼到群組會擠成一坨。對應規則：
+#   <p>               一段一行；Quill 的空行 <p><br></p> 變成空行
+#   ql-indent-N       行首補 N 個全形空白（LINE 會吃掉行首的半形空白，全形不會）
+#   清單 <li>         項目符號「•」、編號清單「1.」；縮排層級各自編號，回到上層時下層重新算
+#   <a href>          文字後面附網址（文字本身就是網址時不重複）
+_INDENT = '　'
+
+
+class _LineTextParser(HTMLParser):
+    """逐段收集文字：每個 <p>／<li> 結束時輸出成一行（段內的 <br> 拆成多行，接續行對齊縮排）。"""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.lines = []
+        self.buf = None        # 目前段落的文字片段；None＝不在段落裡
+        self.prefix = ''       # 目前段落的行首（縮排＋清單符號）
+        self.lists = []        # 巢狀的 <ol>／<ul>
+        self.counters = {}     # 縮排層級 → 編號清單目前號碼
+        self.href = None
+        self.link_text = []
+        self.in_ql_ui = 0      # Quill 清單符號的佔位 <span class="ql-ui">，不收文字
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag in ('ol', 'ul'):
+            self.lists.append(tag)
+            self.counters = {}
+        elif tag in ('p', 'li'):
+            level = _indent_level(attrs)
+            self.buf = []
+            self.prefix = _INDENT * level + (self._list_mark(attrs, level) if tag == 'li' else '')
+        elif tag == 'br' and self.buf is not None:
+            self.buf.append('\n')
+        elif tag == 'span' and 'ql-ui' in (attrs.get('class') or ''):
+            self.in_ql_ui += 1
+        elif tag == 'a':
+            self.href = attrs.get('href')
+            self.link_text = []
+
+    def handle_endtag(self, tag):
+        if tag in ('ol', 'ul') and self.lists:
+            self.lists.pop()
+        elif tag in ('p', 'li') and self.buf is not None:
+            self._flush()
+        elif tag == 'span' and self.in_ql_ui:
+            self.in_ql_ui -= 1
+        elif tag == 'a' and self.href is not None:
+            text = ''.join(self.link_text).strip()
+            if self.buf is not None and self.href not in (text, f'mailto:{text}'):
+                self.buf.append(f'（{self.href}）')
+            self.href = None
+
+    def handle_data(self, data):
+        if self.in_ql_ui:
+            return
+        if self.href is not None:
+            self.link_text.append(data)
+        if self.buf is not None:
+            self.buf.append(data)
+
+    def _list_mark(self, attrs, level):
+        """清單符號：編號清單各縮排層級各自編號，回到上層時下層重新算。"""
+        for deeper in [k for k in self.counters if k > level]:
+            del self.counters[deeper]
+        kind = attrs.get('data-list') or ('ordered' if self.lists[-1:] == ['ol'] else 'bullet')
+        if kind != 'ordered':
+            self.counters.pop(level, None)
+            return '• '
+        self.counters[level] = self.counters.get(level, 0) + 1
+        return f'{self.counters[level]}. '
+
+    def _flush(self):
+        parts = ''.join(self.buf).replace('\xa0', ' ').split('\n')
+        continuation = _INDENT * len(self.prefix)
+        for i, part in enumerate(parts):
+            part = part.rstrip()
+            if i == 0:
+                self.lines.append(self.prefix + part if part else '')
+            elif part:
+                self.lines.append(continuation + part)
+            else:
+                self.lines.append('')
+        self.buf = None
+        self.prefix = ''
+
+
+def _indent_level(attrs):
+    m = re.search(r'ql-indent-(\d)', attrs.get('class') or '')
+    return int(m.group(1)) if m else 0
+
+
+def line_text(content):
+    """公告內容 → 貼到 LINE 用的純文字（見上方規則）。舊公告本來就是純文字，原樣回傳。"""
+    if not is_rich(content):
+        return (content or '').replace('\r\n', '\n').strip()
+    parser = _LineTextParser()
+    parser.feed(sanitize_html(content))
+    parser.close()
+    text = '\n'.join(parser.lines)
+    return re.sub(r'\n{3,}', '\n\n', text).strip('\n')

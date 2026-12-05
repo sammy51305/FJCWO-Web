@@ -10,6 +10,23 @@
   </a>
 </div>
 
+{% if line_usage %}
+<div class="alert alert-light border small mb-4" id="line-usage">
+  <div class="fw-semibold mb-1"><i class="bi bi-chat-dots"></i> LINE 本月訊息用量</div>
+  {% if line_usage.limit is not None %}
+  已用 <strong>{{ line_usage.used }}</strong>／{{ line_usage.limit }} 則，剩 <strong>{{ line_usage.remaining }}</strong> 則。
+  {% else %}
+  本月已用 <strong>{{ line_usage.used }}</strong> 則（方案不限則數）。
+  {% endif %}
+  推一次到群組，按群組<strong>人數</strong>計則數：
+  {% for g in line_usage.groups %}
+    {{ g.label }}
+    {% if g.members is None %}未設定{% else %}{{ g.members }} 人{% if g.pushes_left is not None %}，約還能推 {{ g.pushes_left }} 次{% endif %}{% endif %}{% if not forloop.last %}；{% endif %}
+  {% endfor %}
+  <div class="text-muted mt-1">發布公告、新增或修改排練的通知都會用到；每月 1 日重置，數字約 10 分鐘更新一次。</div>
+</div>
+{% endif %}
+
 {% if announcements %}
 <div class="table-responsive">
   <table class="table table-hover align-middle">

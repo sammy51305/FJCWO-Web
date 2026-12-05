@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static line_tags %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'vendor/quill-2.0.3/quill.snow.css' %}">
@@ -48,6 +48,7 @@
     <hr>
     <div class="d-flex gap-2 mt-3">
       <a href="{% url 'announcements:announcement_edit' announcement.pk %}" class="btn btn-sm btn-outline-primary">編輯</a>
+      {% copy_line_button announcement %}
     </div>
     {% endif %}
   </div>

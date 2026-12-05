@@ -1,6 +1,7 @@
 from django.contrib import admin
 
-from apps.notifications.utils import fmt_dt, push_line_message
+from apps.notifications.messages import CHANGED, NEW, event_message, rehearsal_message
+from apps.notifications.utils import push_line_message
 
 from .models import (EventPartFolder, LeaveRequest, PartAssignment,
                      PerformanceAttendance, PerformanceEvent,
@@ -35,11 +36,7 @@ class PerformanceEventAdmin(admin.ModelAdmin):
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
         if not change:
-            push_line_message(
-                f'🎼 新演出活動：{obj.name}\n'
-                f'類型：{obj.get_type_display()}\n'
-                f'預定日期：{fmt_dt(obj.performance_date)}'
-            )
+            push_line_message(event_message(obj, NEW, request))
 
     def save_formset(self, request, form, formset, change):
         if formset.model is not Rehearsal:
@@ -52,11 +49,7 @@ class PerformanceEventAdmin(admin.ModelAdmin):
         for f in formset.forms:
             obj = f.instance
             if obj.pk and obj.pk not in existing_pks and not f.cleaned_data.get('DELETE', False):
-                push_line_message(
-                    f'📋 新增排練：{obj}\n'
-                    f'日期：{fmt_dt(obj.date)}\n'
-                    f'地點：{obj.venue.name}'
-                )
+                push_line_message(rehearsal_message(obj, NEW, request))
 
 
 @admin.register(Rehearsal)
@@ -68,17 +61,9 @@ class RehearsalAdmin(admin.ModelAdmin):
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
         if not change:
-            push_line_message(
-                f'📋 新增排練：{obj}\n'
-                f'日期：{fmt_dt(obj.date)}\n'
-                f'地點：{obj.venue.name}'
-            )
+            push_line_message(rehearsal_message(obj, NEW, request))
         elif 'date' in form.changed_data or 'venue' in form.changed_data:
-            push_line_message(
-                f'📋 排練資訊異動：{obj}\n'
-                f'日期：{fmt_dt(obj.date)}\n'
-                f'地點：{obj.venue.name}'
-            )
+            push_line_message(rehearsal_message(obj, CHANGED, request))
 
 
 @admin.register(RehearsalQRToken)
