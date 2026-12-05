@@ -36,5 +36,6 @@ urlpatterns = [
     path('<int:pk>/setlist/', views.setlist_manage, name='setlist_manage'),
     path('<int:pk>/score-folders/', views.score_folders_manage, name='score_folders_manage'),
     path('<int:pk>/attendance/', views.attendance_report, name='attendance_report'),
-    path('leave/stats/', views.leave_stats, name='leave_stats'),
+    path('attendance/', views.attendance_report_latest, name='attendance_report_latest'),
+    path('leave/stats/', views.attendance_report_latest),  # 舊「請假統計」網址
 ]

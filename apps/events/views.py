@@ -686,8 +686,13 @@ def qr_checkin_confirm(request, token):
 
 
 @login_required
-def leave_stats(request):
-    """舊「請假統計」網址：2026-12-05 併入出席統計（attendance_report），依 ?event= 轉過去，沒指定就轉最近一場。"""
+def attendance_report_latest(request):
+    """
+    出席統計的固定入口（導覽列「報表」、請假審核頁）：轉到 ?event= 指定的活動，沒指定就轉最近一場。
+
+    舊「請假統計」網址 /events/leave/stats/?event= 也走這裡（2026-12-05 併入出席統計）。
+    權限檢查留給 attendance_report，這裡只決定轉去哪一場。
+    """
     event_id = request.GET.get('event', '')
     if not event_id.isdigit():
         event_id = PerformanceEvent.objects.order_by('-performance_date').values_list('pk', flat=True).first()

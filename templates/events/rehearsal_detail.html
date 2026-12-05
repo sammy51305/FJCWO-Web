@@ -73,6 +73,9 @@
     </button>
   </span>
   {% endif %}
+  <a href="{% url 'events:my_attendance' %}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-person-check"></i> 我的出席
+  </a>
   {% if user.is_officer %}
   <a href="{% url 'events:rehearsal_roll_call' rehearsal.pk %}" class="btn btn-outline-primary btn-sm">
     <i class="bi bi-people"></i> 點名表

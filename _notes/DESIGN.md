@@ -943,6 +943,7 @@ qr_checkin_confirm（POST）：建立或更新 RehearsalAttendance（status=pres
     沒有 `RehearsalAttendance` 列＝**缺席**（請假已截止，與出席統計、點名表同一規則 #13-7），查詢時才補、不預先建空列。
   - 頂端是全部過去場次的出席／請假／缺席統計。
   - 舊網址 `/events/checkin/mine/`、`/events/leave/mine/` 以 `RedirectView` 轉到這頁（書籤、舊連結）。
+  - 入口不比合併前少：導覽列「團練 › 我的出席（請假）」、首頁請假卡片與審核結果通知、請假表單、沒開簽到時的簽到入口，另加排練詳情頁的「我的出席」。
 - `rehearsal_journal`（`/events/rehearsal/journal/`）：`date <= now` 的排練，新到舊、每頁 20 筆，
   標示「有摘要／尚無摘要」，連到 `rehearsal_detail`。原本要讀排練摘要得逐層點演出活動 › 活動 › 排練。
 
@@ -1668,6 +1669,8 @@ result_seen = models.BooleanField('團員已讀審核結果', default=True, ...)
 > 上方下拉可切換演出活動；各場排練多一欄「請假待審」（狀態格只看出席紀錄，核准的請假才算「請假」，
 > 待審的另外從 `LeaveRequest` 數）；每人多一欄「請假申請 核准／待審／拒絕」次數。
 > 舊網址 `/events/leave/stats/?event=` 轉到該活動的出席統計，沒指定或不合法時轉最近一場。
+> **入口不能比合併前少**（2026-12-05 使用者要求）：除了原本的演出活動頁、點名表頁，另加導覽列「報表」「審核」下拉與請假審核頁，
+> 都連到固定入口 `/events/attendance/`（`attendance_report_latest`：有 `?event=` 就轉該場，否則最近一場）。
 > 原請假統計「個人只列有申請的人、依次數排序」不保留：出席統計本來就列全部團員，依樂器排序。
 
 #### 資料建構策略

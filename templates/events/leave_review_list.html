@@ -3,7 +3,12 @@
 {% block title %}請假審核 — 百韻管樂團{% endblock %}
 
 {% block content %}
-<h2 class="mb-4">請假審核</h2>
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+  <h2 class="mb-0">請假審核</h2>
+  <a href="{% url 'events:attendance_report_latest' %}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-bar-chart"></i> 出席統計
+  </a>
+</div>
 
 <h5 class="text-muted mb-3">待審核</h5>
 {% if pending %}

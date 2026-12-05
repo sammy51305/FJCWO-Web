@@ -1073,19 +1073,30 @@ class LeaveStatsTest(TestCase):
     def test_old_url_redirects_to_event_report(self):
         """舊「請假統計」網址帶 ?event= 時轉到該活動的出席統計"""
         self.client.force_login(self.officer)
-        r = self.client.get(reverse('events:leave_stats') + f'?event={self.event.pk}')
+        r = self.client.get(f'/events/leave/stats/?event={self.event.pk}')
         self.assertRedirects(r, self.report_url, fetch_redirect_response=False)
 
     def test_old_url_defaults_to_latest_event(self):
-        """沒指定或參數不合法時轉到最近一場"""
+        """固定入口（導覽列）與舊網址：沒指定或參數不合法時轉到最近一場"""
         later = PerformanceEvent.objects.create(
             name='更晚的演出', type=PerformanceEvent.Type.CONCERT,
             performance_date=timezone.now() + timedelta(days=90), performance_venue=self.venue)
         self.client.force_login(self.officer)
-        for query in ('', '?event=abc'):
-            r = self.client.get(reverse('events:leave_stats') + query)
+        for url in ('/events/leave/stats/', '/events/leave/stats/?event=abc',
+                    reverse('events:attendance_report_latest')):
+            r = self.client.get(url)
             self.assertRedirects(r, reverse('events:attendance_report', args=[later.pk]),
                                  fetch_redirect_response=False)
+
+    def test_entry_points_for_officer(self):
+        """出席統計的入口：導覽列（報表、審核）、請假審核頁、演出活動頁；團員導覽列沒有"""
+        latest = reverse('events:attendance_report_latest')
+        self.client.force_login(self.officer)
+        self.assertContains(self.client.get(reverse('public:index')), f'href="{latest}"', count=2)
+        self.assertContains(self.client.get(reverse('events:leave_review_list')), f'href="{latest}"', count=3)
+        self.assertContains(self.client.get(reverse('events:event_detail', args=[self.event.pk])), self.report_url)
+        self.client.force_login(self.member)
+        self.assertNotContains(self.client.get(reverse('public:index')), f'href="{latest}"')
 
     def test_member_cannot_see_report(self):
         """一般團員看不到出席統計（被導回活動頁）"""
@@ -1938,6 +1949,13 @@ class PracticeMenuTest(TestCase):
         self.client.force_login(self.member)
         r = self.client.get(reverse('events:my_attendance'))
         self.assertContains(r, '請假：期中考（拒絕')
+
+    def test_rehearsal_detail_links_my_attendance(self):
+        """排練詳情（未來與過去的場次）都有「我的出席」入口"""
+        self.client.force_login(self.member)
+        for r in (self.past, self.future):
+            self.assertContains(self.client.get(reverse('events:rehearsal_detail', args=[r.pk])),
+                                f'href="{reverse("events:my_attendance")}"')
 
     def test_old_urls_redirect(self):
         """舊網址（我的簽到記錄、我的請假）轉到我的出席"""
