@@ -13,9 +13,12 @@
 </nav>
 
 <h2 class="mb-1">第 {{ rehearsal.sequence }} 次排練摘要</h2>
-<p class="text-muted mb-4">
+<p class="text-muted {% if user.is_officer %}mb-2{% else %}mb-4{% endif %}">
   {{ rehearsal.date|date:"Y/m/d（D）H:i" }}　{{ rehearsal.venue.name }}
 </p>
+{% if user.is_officer %}
+<div class="mb-4">{% copy_line_button rehearsal %}</div>
+{% endif %}
 
 {% if rehearsal.summary_progress %}
 <div class="card mb-3">
@@ -83,7 +86,6 @@
   <a href="{% url 'events:qr_manage' rehearsal.pk %}" class="btn btn-outline-primary btn-sm">
     <i class="bi bi-qr-code-scan"></i> QR 簽到管理
   </a>
-  {% copy_line_button rehearsal %}
   {% endif %}
 </div>
 

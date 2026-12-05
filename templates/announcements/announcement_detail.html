@@ -48,8 +48,8 @@
     <hr>
     <div class="d-flex gap-2 mt-3">
       <a href="{% url 'announcements:announcement_edit' announcement.pk %}" class="btn btn-sm btn-outline-primary">編輯</a>
-      {% copy_line_button announcement %}
     </div>
+    <div class="mt-3">{% copy_line_button announcement %}</div>
     {% endif %}
   </div>
 </div>

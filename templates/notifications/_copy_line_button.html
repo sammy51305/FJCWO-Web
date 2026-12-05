@@ -1,14 +1,20 @@
 {% comment %}
 「複製 LINE 訊息」按鈕＋可展開的預覽（由 line_tags.copy_line_button 產生）。
-預覽的 <pre> 就是複製來源：看到什麼、貼到 LINE 就是什麼（換行、空行、縮排都保留）。
+整塊是區塊元素：預覽在按鈕下方整列展開，不會把同一列的其他按鈕撐高（2026-12-06 回饋）。
+預覽的 <pre> 就是複製來源（收合時仍在頁面上）：看到什麼、貼到 LINE 就是什麼。
 {% endcomment %}
-<span class="d-inline-flex align-items-start gap-1 d-print-none">
-  <button type="button" class="btn btn-outline-success btn-sm text-nowrap" data-copy-target="{{ uid }}"
-          title="複製後貼到 LINE 群組（人發的訊息不扣 LINE 額度）">
-    <i class="bi bi-clipboard"></i> <span data-copy-label>複製 LINE 訊息</span>
-  </button>
-  <details class="small">
-    <summary class="btn btn-link btn-sm p-0 px-1 text-decoration-none">預覽</summary>
-    <pre id="{{ uid }}" class="border rounded bg-body-tertiary p-2 mt-1 mb-0 small" style="white-space: pre-wrap; max-width: 32rem;">{{ text }}</pre>
-  </details>
-</span>
+<div class="d-print-none">
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <button type="button" class="btn btn-outline-success btn-sm text-nowrap" data-copy-target="{{ uid }}"
+            title="複製後貼到 LINE 群組（人發的訊息不扣 LINE 額度）">
+      <i class="bi bi-clipboard"></i> <span data-copy-label>{{ label }}</span>
+    </button>
+    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" data-bs-toggle="collapse"
+            data-bs-target="#{{ uid }}-preview" aria-expanded="false" aria-controls="{{ uid }}-preview">
+      預覽訊息
+    </button>
+  </div>
+  <div class="collapse" id="{{ uid }}-preview">
+    <pre id="{{ uid }}" class="border rounded bg-body-tertiary p-2 mt-2 mb-0 small" style="white-space: pre-wrap; max-width: 36rem;">{{ text }}</pre>
+  </div>
+</div>
