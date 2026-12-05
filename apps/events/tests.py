@@ -2401,3 +2401,14 @@ class RehearsalRollCallEditTest(TestCase):
         r = self.client.get(self.url)
         self.assertContains(r, '補點名團員二')
         self.assertContains(r, f'id="s{self.member.pk}_leave" autocomplete="off"\n                     data-initial="1" checked')
+
+    def test_event_schedule_shows_button_for_started_only(self):
+        """演出活動頁的排練時間表：幹部在已開始的排練看得到「補點名」，未開始的沒有；團員看不到"""
+        event_url = reverse('events:event_detail', args=[self.past.event.pk])
+        future_url = reverse('events:rehearsal_roll_call_edit', args=[self.future.pk])
+        self.client.force_login(self.officer)
+        r = self.client.get(event_url)
+        self.assertContains(r, self.url)
+        self.assertNotContains(r, future_url)
+        self.client.force_login(self.member)
+        self.assertNotContains(self.client.get(event_url), self.url)
