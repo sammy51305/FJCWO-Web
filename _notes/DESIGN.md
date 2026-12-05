@@ -1857,7 +1857,16 @@ for leave in leaves:
 
 ### 4.18 LINE 群組通知（notifications）
 
-**檔案**：`apps/notifications/utils.py`（推播工具函式）、`apps/notifications/views.py`（webhook，只用來取得群組 ID）
+**檔案**：`apps/notifications/utils.py`（推播工具函式）、`messages.py`（訊息文字，推播與複製共用）、
+`templatetags/line_tags.py`（「複製 LINE 訊息」按鈕）、`views.py`（webhook，只用來取得群組 ID）
+
+> **2026-12-05 起自動推播預設關閉，改用「複製 LINE 訊息」。**
+> LINE 依**收件人數**計則數：推一次到 58 人的團員群扣 58 則，台灣免費方案每月 200 則，只夠推 3 次；
+> 9 人的幹部群約 22 次。人自己在群組發訊息不扣額度，所以改由幹部在公告、演出活動、排練頁按
+> 「複製 LINE 訊息」貼到群組。推播程式保留，`.env` 設 `LINE_PUSH_ENABLED=True` 即恢復。
+>
+> **單一開關、單一檢查點**：`settings.LINE_PUSH_ENABLED` 只在 `push_line_message()` 最前面檢查一次，
+> 呼叫端（公告、排練、演出）不用知道開關存在；`line_usage()` 同樣在開關關閉時回 None，公告管理頁就不顯示用量。
 
 **設計方向**：Push-only，Bot 加入 LINE 群組後統一推播，不需要個人帳號綁定。
 2026-11-30 起**分兩群**：Bot 同時在團員群與幹部群，依內容送到其中一群（`push_line_message(text, audience=MEMBERS|OFFICERS)`，預設團員群）。
@@ -1865,6 +1874,7 @@ for leave in leaves:
 #### 環境設定
 
 ```
+LINE_PUSH_ENABLED=False         # 自動推播總開關，預設關閉（見上方說明）
 LINE_CHANNEL_ACCESS_TOKEN=...   # Messaging API channel token
 LINE_GROUP_ID_MEMBERS=...       # 團員群；沒設時沿用舊的 LINE_GROUP_ID
 LINE_GROUP_ID_OFFICERS=...      # 幹部群；沒設就不推幹部限定內容（不退回團員群，避免外流）
@@ -1891,6 +1901,19 @@ def push_line_message(text: str) -> None:
 | 演出曲目確定（手動觸發）| 幹部操作 | 通知團員登入網站下載分譜 |
 
 其餘觸發點都送團員群。
+
+#### 訊息文字與「複製 LINE 訊息」（2026-12-05）
+
+`messages.py` 的 `announcement_message`／`event_message`／`rehearsal_message` 產生訊息文字，
+自動推播與頁面上的複製按鈕共用，內容一致。每則最後附「詳情：網址」（優先用 `.env` 的 `SITE_URL`）。
+
+- **公告內容轉純文字**（`announcements.richtext.line_text`）：LINE 只有純文字，粗體、顏色、字級會消失，
+  但段落、空行、清單、縮排要留住，否則貼到群組擠成一坨。一段一行、`<p><br></p>` 變空行；
+  `ql-indent-N` 行首補 N 個**全形空白**（LINE 會吃掉行首半形空白）；項目清單「•」、編號清單「1.」，
+  各縮排層級各自編號；連結文字後附網址；連續多個空行縮成一個；超過 4,500 字截斷並註明看網站。舊的純文字公告原樣保留。
+- **按鈕**：`{% load line_tags %}{% copy_line_button 物件 %}`，依物件種類選訊息產生器，view 不用改。
+  只給幹部看（公告詳情、演出活動詳情、排練詳情）。旁邊的「預覽」就是複製來源，看到什麼貼上就是什麼。
+  複製用 `static/js/copy-text.js`（Clipboard API，失敗退回 `execCommand('copy')`）。
 
 #### 取得群組 ID：webhook（2026-11-30）
 

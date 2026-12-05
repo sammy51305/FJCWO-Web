@@ -587,7 +587,8 @@ Hugo 是靜態網站生成器，無法做到真正的權限控制。
 ├── 演出曲目管理：從藏譜加入、或加入未入藏特例曲目（曲名＋原因）、移除
 ├── 演出樂譜資料夾：檢視（總譜 A、典藏、所有族群 C）／設定連結（依類別分組、批次貼上）
 ├── 公用財產管理（Model + Admin）※ 尚無前端頁面
-├── 公告管理（列表含草稿、新增、編輯、刪除、發布切換；上方顯示 LINE 本月用量與各群組約還能推幾次）
+├── 公告管理（列表含草稿、新增、編輯、刪除、發布切換；推播開關打開時上方顯示 LINE 本月用量與各群組約還能推幾次）
+├── 複製 LINE 訊息（幹部；公告、演出活動、排練詳情頁，附預覽）
 ├── 報表
 │   ├── 當年度收支（按收款日年份彙總收入/支出/結餘與分類明細，支援列印；團費於確認繳費時自動計入）
 │   ├── 排練出席報表（按演出活動，支援列印）
@@ -703,7 +704,7 @@ FJCWO-Web/
 │   ├── scores/             # 樂譜庫存、對外交換
 │   ├── assets/             # 公用財產、借用、樂器保養
 │   ├── finance/            # 財務管理
-│   ├── notifications/      # LINE Bot 通知（團員群／幹部群分群推播、取群組 ID 的 webhook）
+│   ├── notifications/      # LINE 通知：訊息文字（messages.py）、「複製 LINE 訊息」按鈕（templatetags/line_tags.py）、自動推播（預設關閉）、取群組 ID 的 webhook
 │   ├── meetings/           # 會議紀錄、AI 摘要
 │   ├── announcements/      # 公告
 │   └── public/             # 公開頁面、場地主檔
@@ -718,7 +719,8 @@ FJCWO-Web/
 │   ├── registration/
 │   └── scores/
 ├── static/
-│   └── images/             # favicon、logo 等靜態圖檔
+│   ├── images/             # favicon、logo 等靜態圖檔
+│   └── js/copy-text.js     # 複製按鈕（data-copy-target），base.html 載入
 ├── fixtures/               # 初始資料（loaddata 用）
 │   ├── venues.json         # 場地 + 場地時段
 │   ├── instruments.json    # 樂器族群（13）+ 樂器（28，含吉他族群與「其他（手填）」）

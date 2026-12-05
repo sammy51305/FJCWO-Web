@@ -4,12 +4,13 @@ import hmac
 import json
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from apps.notifications.utils import MEMBERS, OFFICERS, line_group_id, push_line_message
 
 
+@override_settings(LINE_PUSH_ENABLED=True)
 class PushLineMessageTest(TestCase):
 
     @patch.dict('os.environ', {
@@ -50,6 +51,7 @@ class PushLineMessageTest(TestCase):
         push_line_message('測試訊息')
 
 
+@override_settings(LINE_PUSH_ENABLED=True)
 class LineGroupRoutingTest(TestCase):
     """分群推播：團員群／幹部群各自的 ID，團員群可沿用舊設定，幹部群沒設就不推"""
 
@@ -176,6 +178,7 @@ class LineWebhookTest(TestCase):
         self.assertEqual(self.client.get(self.url).status_code, 405)
 
 
+@override_settings(LINE_PUSH_ENABLED=True)
 class LineUsageTest(TestCase):
     """LINE 本月用量：剩餘則數 ÷ 群組人數＝還能推幾次；沒 token 或查詢失敗回 None；公告管理頁顯示"""
 
@@ -238,3 +241,94 @@ class LineUsageTest(TestCase):
             r = self.client.get(reverse('announcements:announcement_manage'))
         self.assertContains(r, 'LINE 本月訊息用量')
         self.assertContains(r, '約還能推 4 次')
+
+
+class LinePushSwitchTest(TestCase):
+    """總開關 LINE_PUSH_ENABLED 關閉（預設）時：有 token 也不推、不查用量"""
+
+    @override_settings(LINE_PUSH_ENABLED=False)
+    @patch.dict('os.environ', {'LINE_CHANNEL_ACCESS_TOKEN': 'tok', 'LINE_GROUP_ID_MEMBERS': 'mem'})
+    @patch('apps.notifications.utils.urllib.request.urlopen')
+    def test_disabled_skips_push_and_usage(self, mock_urlopen):
+        from apps.notifications.utils import line_usage
+
+        push_line_message('不該送出')
+        self.assertIsNone(line_usage())
+        mock_urlopen.assert_not_called()
+
+    def test_default_is_off(self):
+        """沒在 .env 設定時預設關閉"""
+        from django.conf import settings
+
+        self.assertFalse(settings.LINE_PUSH_ENABLED)
+
+
+class CopyLineMessageTest(TestCase):
+    """「複製 LINE 訊息」：幹部在公告、演出活動、排練頁看得到按鈕與預覽，內容和推播共用；團員看不到"""
+
+    def setUp(self):
+        from django.utils import timezone
+        from datetime import timedelta
+
+        from apps.accounts.models import User
+        from apps.announcements.models import Announcement
+        from apps.events.models import PerformanceEvent, Rehearsal
+        from apps.public.models import Venue
+
+        self.officer = User.objects.create_user(
+            username='copy_officer', email='copy_officer@test.local', password='x',
+            name='複製幹部', role=User.Role.OFFICER)
+        self.member = User.objects.create_user(
+            username='copy_member', email='copy_member@test.local', password='x',
+            name='複製團員', role=User.Role.MEMBER)
+        venue = Venue.objects.create(name='複製場地', type=Venue.Type.REHEARSAL)
+        self.event = PerformanceEvent.objects.create(
+            name='複製音樂會', type=PerformanceEvent.Type.CONCERT,
+            performance_date=timezone.now() + timedelta(days=30), performance_venue=venue)
+        self.rehearsal = Rehearsal.objects.create(
+            event=self.event, sequence=1, venue=venue, date=timezone.now() + timedelta(days=3))
+        self.announcement = Announcement.objects.create(
+            title='週六排練', visibility=Announcement.Visibility.MEMBER_ONLY, created_by=self.officer,
+            published_at=timezone.now(),
+            content='<p>注意事項</p><ol><li data-list="ordered"><span class="ql-ui"></span>帶譜架</li></ol>')
+        self.pages = [
+            (reverse('announcements:announcement_detail', args=[self.announcement.pk]), '📢 週六排練'),
+            (reverse('events:event_detail', args=[self.event.pk]), '🎼 演出活動：複製音樂會'),
+            (reverse('events:rehearsal_detail', args=[self.rehearsal.pk]), '📋 排練資訊：'),
+        ]
+
+    def test_officer_sees_button_with_message(self):
+        """三個頁面都有按鈕，預覽內容含標題、換行後的內容與網址"""
+        self.client.force_login(self.officer)
+        for url, head in self.pages:
+            r = self.client.get(url)
+            self.assertContains(r, '複製 LINE 訊息', msg_prefix=url)
+            self.assertContains(r, head, msg_prefix=url)
+            self.assertContains(r, f'詳情：http://testserver{url}', msg_prefix=url)
+        r = self.client.get(self.pages[0][0])
+        self.assertContains(r, '1. 帶譜架')  # 編號清單轉成純文字
+
+    def test_member_does_not_see_button(self):
+        """一般團員看不到複製按鈕"""
+        self.client.force_login(self.member)
+        for url, _ in self.pages:
+            self.assertNotContains(self.client.get(url), '複製 LINE 訊息', msg_prefix=url)
+
+    @override_settings(SITE_URL='https://fjcwo.example')
+    def test_uses_site_url(self):
+        """有設 SITE_URL 時網址用它（正式站對外網址）"""
+        from apps.notifications.messages import rehearsal_message
+
+        self.assertIn('詳情：https://fjcwo.example/events/rehearsal/', rehearsal_message(self.rehearsal))
+
+    @override_settings(SITE_URL='https://fjcwo.example')
+    def test_push_uses_same_message(self):
+        """自動推播（開關打開時）送出的文字與複製的一致"""
+        from apps.notifications.messages import announcement_message
+
+        self.announcement.published_at = None
+        self.announcement.save()
+        self.client.force_login(self.officer)
+        with patch('apps.announcements.views.push_line_message') as push:
+            self.client.post(reverse('announcements:announcement_publish', args=[self.announcement.pk]))
+        self.assertEqual(push.call_args.args[0], announcement_message(self.announcement))

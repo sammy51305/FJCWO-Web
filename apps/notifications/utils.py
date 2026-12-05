@@ -4,6 +4,8 @@ import os
 import urllib.error
 import urllib.request
 
+from django.conf import settings
+
 logger = logging.getLogger(__name__)
 
 _LINE_PUSH_URL = 'https://api.line.me/v2/bot/message/push'
@@ -26,7 +28,12 @@ def line_group_id(audience: str = MEMBERS) -> str:
 
 
 def push_line_message(text: str, audience: str = MEMBERS) -> None:
-    """推播純文字到指定對象的 LINE 群組；缺設定就跳過、失敗只記 log，不中斷主流程。"""
+    """推播純文字到指定對象的 LINE 群組；開關關閉或缺設定就跳過、失敗只記 log，不中斷主流程。
+
+    所有推播都經過這裡，總開關 settings.LINE_PUSH_ENABLED 只在這裡檢查一次，呼叫端不用管。
+    """
+    if not settings.LINE_PUSH_ENABLED:
+        return
     token = os.environ.get('LINE_CHANNEL_ACCESS_TOKEN', '')
     group_id = line_group_id(audience)
     if not token or not group_id:
@@ -70,11 +77,13 @@ def line_usage():
     **計費依收件人數**：推一則到 N 人的群組算 N 則（LINE 官方說明），所以列出各群組人數，
     「還能推幾次」＝剩餘則數 ÷ 群組人數。免費方案每月 200 則。
     回傳 {'limit': 上限或 None（不限）, 'used', 'remaining', 'groups': [{'label', 'members', 'pushes_left'}]}；
-    沒設 token 或 LINE 查不到時回傳 None（頁面就不顯示，不影響其他功能）。
+    推播開關關閉、沒設 token 或 LINE 查不到時回傳 None（頁面就不顯示，不影響其他功能）。
     結果快取 10 分鐘，避免每次開頁都打 LINE API。
     """
     from django.core.cache import cache
 
+    if not settings.LINE_PUSH_ENABLED:
+        return None
     token = os.environ.get('LINE_CHANNEL_ACCESS_TOKEN', '')
     if not token:
         return None

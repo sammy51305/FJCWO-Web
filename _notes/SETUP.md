@@ -123,6 +123,7 @@ DB_PORT=5432
 
 | 變數 | 用途 | 沒填時的行為 | 對應程式 |
 |------|------|------------|---------|
+| `LINE_PUSH_ENABLED` | LINE 自動推播總開關（預設關閉；依人數計費，平常用各頁「複製 LINE 訊息」）| 關閉：不推播、公告管理頁不顯示用量 | [settings.py](../config/settings.py) |
 | `LINE_CHANNEL_ACCESS_TOKEN` | LINE Bot 推播 | 跳過推播、記一筆 log，不噴錯 | [utils.py](../apps/notifications/utils.py) |
 | `LINE_GROUP_ID_MEMBERS` | 團員群（排練異動、公開／團員限定公告）| 沿用 `LINE_GROUP_ID`；兩個都沒有就跳過 | [utils.py](../apps/notifications/utils.py) |
 | `LINE_GROUP_ID_OFFICERS` | 幹部群（幹部限定公告）| 跳過幹部限定的推播（**不會**改送團員群）| [utils.py](../apps/notifications/utils.py) |

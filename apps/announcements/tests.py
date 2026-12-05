@@ -450,3 +450,46 @@ class AnnouncementRichTextTest(TestCase):
         r = self.client.get(reverse('announcements:announcement_edit', args=[ann.pk]))
         self.assertContains(r, 'vendor/quill-2.0.3/quill.js')
         self.assertContains(r, '&lt;p&gt;舊內容&lt;/p&gt;')  # 放在 textarea 裡，所以是跳脫後的樣子
+
+
+class LineTextTest(TestCase):
+    """公告內容轉 LINE 純文字：段落、空行、清單、縮排、連結保留，格式（粗體、顏色）拿掉"""
+
+    def _text(self, html):
+        from apps.announcements.richtext import line_text
+
+        return line_text(html)
+
+    def test_paragraphs_and_blank_lines(self):
+        """一段一行，Quill 的空行 <p><br></p> 保留成空行，粗體等格式拿掉"""
+        html = '<p><strong>週六</strong>排練</p><p><br></p><p>13:00 集合</p>'
+        self.assertEqual(self._text(html), '週六排練\n\n13:00 集合')
+
+    def test_lists_with_indent(self):
+        """編號／項目清單、縮排層級用全形空白；回到上層時編號接續、下層重新算"""
+        html = (
+            '<ol>'
+            '<li data-list="ordered"><span class="ql-ui" contenteditable="false"></span>集合</li>'
+            '<li data-list="bullet" class="ql-indent-1"><span class="ql-ui"></span>帶譜架</li>'
+            '<li data-list="ordered"><span class="ql-ui"></span>排練</li>'
+            '<li data-list="ordered" class="ql-indent-1"><span class="ql-ui"></span>暖身</li>'
+            '</ol>'
+        )
+        self.assertEqual(self._text(html), '1. 集合\n　• 帶譜架\n2. 排練\n　1. 暖身')
+
+    def test_indented_paragraph_and_link(self):
+        """段落縮排、連結文字後附網址（文字就是網址時不重複）"""
+        html = ('<p class="ql-indent-2">縮排</p>'
+                '<p>地點<a href="https://maps.example/x">輔大</a></p>'
+                '<p><a href="https://fjcwo.example">https://fjcwo.example</a></p>')
+        self.assertEqual(self._text(html),
+                         '　　縮排\n地點輔大（https://maps.example/x）\nhttps://fjcwo.example')
+
+    def test_entities_and_extra_blank_lines(self):
+        """&nbsp; 轉空白、HTML 跳脫字元還原、連續多個空行縮成一個"""
+        html = '<p>A&nbsp;&amp;&nbsp;B</p><p><br></p><p><br></p><p><br></p><p>C &lt; D</p>'
+        self.assertEqual(self._text(html), 'A & B\n\nC < D')
+
+    def test_legacy_plain_text(self):
+        """舊公告（純文字）原樣保留換行"""
+        self.assertEqual(self._text('第一行\r\n\r\n第二行\n'), '第一行\n\n第二行')

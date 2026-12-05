@@ -3,6 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
+from apps.notifications.messages import announcement_message
 from apps.notifications.utils import MEMBERS, OFFICERS, line_usage, push_line_message
 
 from .models import Announcement
@@ -187,8 +188,8 @@ def announcement_publish(request, pk):
     else:
         announcement.published_at = timezone.now()
         announcement.save()
-        messages.success(request, f'公告《{announcement.title}》已發布。')
+        messages.success(request, f'公告《{announcement.title}》已發布。要通知群組，可在公告頁按「複製 LINE 訊息」貼上。')
         # 幹部限定 → 幹部群；公開、團員限定 → 團員群（幹部也在團員群，不重複送）
         audience = OFFICERS if announcement.visibility == announcement.Visibility.OFFICER_ONLY else MEMBERS
-        push_line_message(f'📢 新公告：{announcement.title}\n請登入系統查看詳情。', audience=audience)
+        push_line_message(announcement_message(announcement, request), audience=audience)
     return redirect('announcements:announcement_manage')
