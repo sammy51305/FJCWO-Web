@@ -19,7 +19,8 @@
   {{ rehearsal.date|date:"Y/m/d（D）H:i" }} · {{ rehearsal.venue.name }}
 </p>
 <div class="alert alert-light border small">
-  直接選每個人的狀態；或<strong>按上方「全選」、取消勾選不要的人，再按「設為出席／請假／缺席」</strong>一次設定（可先選樂器再全選）；
+  直接選每個人的狀態；或<strong>按上方「全選」、取消勾選不要的人，再按「標記為出席／請假／缺席」</strong>一次標記（可先選樂器再全選）；
+  標記過的人會以黃底顯示「待儲存」，
   按「儲存」才會寫入，沒動的人維持原樣。
   請假截止後還沒有紀錄的人本來就算<strong>缺席</strong>，補登時只要選出席和請假的人就好。
   每次修改都會記錄是誰改的。
@@ -28,7 +29,8 @@
 <form method="post" id="rc-edit">
   {% csrf_token %}
   {% comment %}
-  頂端工具列（捲動時固定）：選樂器／搜尋姓名 → 全選 → 取消勾選不要的人 → 按「設為…」。
+  頂端工具列（捲動時固定）：選樂器／搜尋姓名 → 全選 → 取消勾選不要的人 → 按「標記為…」→ 按下方「儲存」。
+  「標記」只改畫面上的選項（黃底＋待儲存），按儲存才寫入（2026-12-06：按鈕原叫「設為」，容易被當成已生效）。
   2026-12-05 使用者回饋：全選放在表頭、按鈕放在頁尾不好找，改集中到這一列。
   {% endcomment %}
   <div class="position-sticky top-0 bg-body border-bottom py-2 mb-2" style="z-index: 2;">
@@ -48,7 +50,7 @@
       <div class="d-flex flex-wrap gap-1" id="rc-bulk">
         {% for value, label in choices %}
         <button type="button" class="btn btn-sm btn-{% if value == 'present' %}success{% elif value == 'leave' %}warning{% else %}danger{% endif %}"
-                data-bulk="{{ value }}" disabled>設為{{ label }}</button>
+                data-bulk="{{ value }}" disabled>標記為{{ label }}</button>
         {% endfor %}
       </div>
       <span class="small text-muted ms-auto" id="rc-edit-changed"></span>
@@ -63,7 +65,7 @@
           <th class="text-nowrap">樂器</th>
           <th class="text-nowrap">姓名</th>
           <th class="text-nowrap">目前</th>
-          <th class="text-nowrap">設為</th>
+          <th class="text-nowrap">改為</th>
         </tr>
       </thead>
       <tbody>
@@ -73,7 +75,10 @@
           <td><input type="checkbox" class="form-check-input rc-pick" id="pick{{ p.member.pk }}" data-member="{{ p.member.pk }}" aria-label="選取 {{ p.member.name }}"></td>
           <td class="text-nowrap small text-muted">{{ p.instrument }}</td>
           <td class="text-nowrap"><label for="pick{{ p.member.pk }}" class="mb-0">{{ p.member.name }}</label></td>
-          <td><span class="badge text-bg-{{ p.color }}">{{ p.label }}</span></td>
+          <td class="text-nowrap">
+            <span class="badge text-bg-{{ p.color }}">{{ p.label }}</span>
+            <span class="badge text-bg-warning rc-pending" hidden>待儲存</span>
+          </td>
           <td>
             {% comment %} 不用 btn-group：相連時邊框互相蓋住，看不清楚選了哪個（2026-12-05 回饋），改成分開的按鈕 {% endcomment %}
             <div class="d-flex gap-1" role="group" aria-label="{{ p.member.name }} 的狀態">
@@ -96,7 +101,7 @@
 
   <div class="position-sticky bottom-0 bg-body py-2 border-top">
     <div class="d-flex gap-2">
-      <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> 儲存</button>
+      <button type="submit" class="btn btn-primary" id="rc-save"><i class="bi bi-check-lg"></i> <span id="rc-save-label">儲存</span></button>
       <a href="{% url 'events:rehearsal_roll_call' rehearsal.pk %}" class="btn btn-outline-secondary">取消</a>
     </div>
   </div>
@@ -119,12 +124,22 @@
     });
   }
 
+  var saveButton = document.getElementById('rc-save');
+  var saveLabel = document.getElementById('rc-save-label');
+
+  // 有改過（選的不是原本狀態）的列：黃底＋「待儲存」；儲存按鈕顯示人數，沒改就不能按
   function countChanged() {
     var n = 0;
-    form.querySelectorAll('input.btn-check:checked').forEach(function (r) {
-      if (!r.dataset.initial) n++;
+    form.querySelectorAll('.rc-edit-row').forEach(function (row) {
+      var checked = row.querySelector('input.btn-check:checked');
+      var pending = !!checked && !checked.dataset.initial;
+      row.classList.toggle('table-warning', pending);
+      row.querySelector('.rc-pending').hidden = !pending;
+      if (pending) n++;
     });
-    changedEl.textContent = n ? '已改 ' + n + ' 人，記得按儲存' : '';
+    changedEl.textContent = n ? '標記了 ' + n + ' 人，按下方「儲存」才會寫入' : '';
+    saveLabel.textContent = n ? '儲存（' + n + ' 人）' : '儲存';
+    saveButton.disabled = n === 0;
     dirty = n > 0;
   }
 
@@ -180,6 +195,8 @@
   }
   search.addEventListener('input', applyFilter);
   instrument.addEventListener('change', applyFilter);
+
+  countChanged();  // 載入時先算一次：沒有修改時儲存鈕不能按（沒跑 JS 時維持可按）
 })();
 </script>
 {% endblock %}
