@@ -19,7 +19,7 @@
   {{ rehearsal.date|date:"Y/m/d（D）H:i" }} · {{ rehearsal.venue.name }}
 </p>
 <div class="alert alert-light border small">
-  直接選每個人的狀態；或<strong>按上方「全選」、取消勾選不要的人，再按「設為出席／請假／缺席」</strong>一次設定（可先搜尋樂器再全選）；
+  直接選每個人的狀態；或<strong>按上方「全選」、取消勾選不要的人，再按「設為出席／請假／缺席」</strong>一次設定（可先選樂器再全選）；
   按「儲存」才會寫入，沒動的人維持原樣。
   請假截止後還沒有紀錄的人本來就算<strong>缺席</strong>，補登時只要選出席和請假的人就好。
   每次修改都會記錄是誰改的。
@@ -28,12 +28,18 @@
 <form method="post" id="rc-edit">
   {% csrf_token %}
   {% comment %}
-  頂端工具列（捲動時固定）：搜尋 → 全選 → 取消勾選不要的人 → 按「設為…」。
+  頂端工具列（捲動時固定）：選樂器／搜尋姓名 → 全選 → 取消勾選不要的人 → 按「設為…」。
   2026-12-05 使用者回饋：全選放在表頭、按鈕放在頁尾不好找，改集中到這一列。
   {% endcomment %}
   <div class="position-sticky top-0 bg-body border-bottom py-2 mb-2" style="z-index: 2;">
     <div class="d-flex flex-wrap align-items-center gap-2">
-      <input type="search" id="rc-edit-search" class="form-control form-control-sm w-auto" placeholder="搜尋姓名或樂器">
+      {% regroup people by instrument as instrument_groups %}
+      <label class="visually-hidden" for="rc-edit-instrument">樂器</label>
+      <select id="rc-edit-instrument" class="form-select form-select-sm w-auto">
+        <option value="">全部樂器</option>
+        {% for g in instrument_groups %}<option value="{{ g.grouper }}">{{ g.grouper }}（{{ g.list|length }}）</option>{% endfor %}
+      </select>
+      <input type="search" id="rc-edit-search" class="form-control form-control-sm w-auto" placeholder="搜尋姓名" aria-label="搜尋姓名">
       <div class="form-check mb-0 ms-1">
         <input type="checkbox" class="form-check-input" id="rc-pick-all">
         <label class="form-check-label" for="rc-pick-all">全選</label>
@@ -62,7 +68,7 @@
       </thead>
       <tbody>
         {% for p in people %}
-        <tr class="rc-edit-row" data-search="{{ p.member.name }} {{ p.instrument }}">
+        <tr class="rc-edit-row" data-name="{{ p.member.name }}" data-instrument="{{ p.instrument }}">
           {% comment %} 勾選框沒有 name，不會送出，只給下方的批次按鈕用 {% endcomment %}
           <td><input type="checkbox" class="form-check-input rc-pick" id="pick{{ p.member.pk }}" data-member="{{ p.member.pk }}" aria-label="選取 {{ p.member.name }}"></td>
           <td class="text-nowrap small text-muted">{{ p.instrument }}</td>
@@ -100,6 +106,7 @@
 (function () {
   var form = document.getElementById('rc-edit');
   var search = document.getElementById('rc-edit-search');
+  var instrument = document.getElementById('rc-edit-instrument');
   var changedEl = document.getElementById('rc-edit-changed');
   var pickAll = document.getElementById('rc-pick-all');
   var pickedEl = document.getElementById('rc-picked');
@@ -160,13 +167,19 @@
     if (dirty) { e.preventDefault(); e.returnValue = ''; }
   });
 
-  search.addEventListener('input', function () {
+  // 篩選：樂器（下拉）× 姓名（搜尋）兩個條件都要符合
+  function applyFilter() {
+    var inst = instrument.value;
     var q = search.value.trim().toLowerCase();
     document.querySelectorAll('.rc-edit-row').forEach(function (row) {
-      row.hidden = q && row.dataset.search.toLowerCase().indexOf(q) === -1;
+      var okInst = !inst || row.dataset.instrument === inst;
+      var okName = !q || row.dataset.name.toLowerCase().indexOf(q) !== -1;
+      row.hidden = !(okInst && okName);
     });
     updatePicked();
-  });
+  }
+  search.addEventListener('input', applyFilter);
+  instrument.addEventListener('change', applyFilter);
 })();
 </script>
 {% endblock %}
