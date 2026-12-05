@@ -19,7 +19,8 @@
   {{ rehearsal.date|date:"Y/m/d（D）H:i" }} · {{ rehearsal.venue.name }}
 </p>
 <div class="alert alert-light border small">
-  直接選每個人的狀態，按「儲存」才會寫入；沒動的人維持原樣。
+  直接選每個人的狀態，或<strong>勾選多人後按下方「設為 出席／請假／缺席」一次設定</strong>（可先搜尋樂器再全選）；
+  按「儲存」才會寫入，沒動的人維持原樣。
   請假截止後還沒有紀錄的人本來就算<strong>缺席</strong>，補登時只要選出席和請假的人就好。
   每次修改都會記錄是誰改的。
 </div>
@@ -35,6 +36,9 @@
     <table class="table table-sm align-middle">
       <thead class="table-light">
         <tr>
+          <th style="width: 2rem;">
+            <input type="checkbox" class="form-check-input" id="rc-pick-all" title="全選（只選目前看得到的人）" aria-label="全選">
+          </th>
           <th class="text-nowrap">樂器</th>
           <th class="text-nowrap">姓名</th>
           <th class="text-nowrap">目前</th>
@@ -44,8 +48,10 @@
       <tbody>
         {% for p in people %}
         <tr class="rc-edit-row" data-search="{{ p.member.name }} {{ p.instrument }}">
+          {% comment %} 勾選框沒有 name，不會送出，只給下方的批次按鈕用 {% endcomment %}
+          <td><input type="checkbox" class="form-check-input rc-pick" id="pick{{ p.member.pk }}" data-member="{{ p.member.pk }}" aria-label="選取 {{ p.member.name }}"></td>
           <td class="text-nowrap small text-muted">{{ p.instrument }}</td>
-          <td class="text-nowrap">{{ p.member.name }}</td>
+          <td class="text-nowrap"><label for="pick{{ p.member.pk }}" class="mb-0">{{ p.member.name }}</label></td>
           <td><span class="badge text-bg-{{ p.color }}">{{ p.label }}</span></td>
           <td>
             <div class="btn-group btn-group-sm" role="group" aria-label="{{ p.member.name }} 的狀態">
@@ -60,15 +66,24 @@
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="4" class="text-muted text-center">沒有團員。</td></tr>
+        <tr><td colspan="5" class="text-muted text-center">沒有團員。</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
 
-  <div class="d-flex gap-2 position-sticky bottom-0 bg-body py-2 border-top">
-    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> 儲存</button>
-    <a href="{% url 'events:rehearsal_roll_call' rehearsal.pk %}" class="btn btn-outline-secondary">取消</a>
+  <div class="position-sticky bottom-0 bg-body py-2 border-top">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2" id="rc-bulk">
+      <span class="small text-muted" id="rc-picked">勾選多人後可一次設定</span>
+      {% for value, label in choices %}
+      <button type="button" class="btn btn-sm btn-{% if value == 'present' %}success{% elif value == 'leave' %}warning{% else %}danger{% endif %}"
+              data-bulk="{{ value }}" disabled>設為{{ label }}</button>
+      {% endfor %}
+    </div>
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> 儲存</button>
+      <a href="{% url 'events:rehearsal_roll_call' rehearsal.pk %}" class="btn btn-outline-secondary">取消</a>
+    </div>
   </div>
 </form>
 
@@ -77,7 +92,16 @@
   var form = document.getElementById('rc-edit');
   var search = document.getElementById('rc-edit-search');
   var changedEl = document.getElementById('rc-edit-changed');
+  var pickAll = document.getElementById('rc-pick-all');
+  var pickedEl = document.getElementById('rc-picked');
+  var bulkButtons = form.querySelectorAll('[data-bulk]');
   var dirty = false;
+
+  function visiblePicks() {
+    return Array.prototype.filter.call(form.querySelectorAll('.rc-pick'), function (box) {
+      return !box.closest('tr').hidden;
+    });
+  }
 
   function countChanged() {
     var n = 0;
@@ -88,7 +112,40 @@
     dirty = n > 0;
   }
 
-  form.addEventListener('change', countChanged);
+  // 勾選人數、批次按鈕可不可按、全選框的狀態（只看目前看得到的人）
+  function updatePicked() {
+    var visible = visiblePicks();
+    var picked = visible.filter(function (box) { return box.checked; }).length;
+    pickedEl.textContent = picked ? '已選 ' + picked + ' 人：' : '勾選多人後可一次設定';
+    bulkButtons.forEach(function (b) { b.disabled = picked === 0; });
+    pickAll.checked = picked > 0 && picked === visible.length;
+    pickAll.indeterminate = picked > 0 && picked < visible.length;
+  }
+
+  form.addEventListener('change', function (e) {
+    if (e.target.classList.contains('rc-pick')) updatePicked();
+    else if (e.target !== pickAll) countChanged();
+  });
+
+  pickAll.addEventListener('change', function () {
+    visiblePicks().forEach(function (box) { box.checked = pickAll.checked; });
+    updatePicked();
+  });
+
+  // 批次設定：把勾選（且看得到）的人設成該狀態，設完取消勾選，避免下一次誤套用
+  bulkButtons.forEach(function (button) {
+    button.addEventListener('click', function () {
+      visiblePicks().forEach(function (box) {
+        if (!box.checked) return;
+        var radio = document.getElementById('s' + box.dataset.member + '_' + button.dataset.bulk);
+        if (radio) radio.checked = true;
+        box.checked = false;
+      });
+      updatePicked();
+      countChanged();
+    });
+  });
+
   form.addEventListener('submit', function () { dirty = false; });
   window.addEventListener('beforeunload', function (e) {
     if (dirty) { e.preventDefault(); e.returnValue = ''; }
@@ -99,6 +156,7 @@
     document.querySelectorAll('.rc-edit-row').forEach(function (row) {
       row.hidden = q && row.dataset.search.toLowerCase().indexOf(q) === -1;
     });
+    updatePicked();
   });
 })();
 </script>
