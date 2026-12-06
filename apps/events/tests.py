@@ -2352,6 +2352,33 @@ class RehearsalRollCallTest(TestCase):
         r = self.client.get(reverse('events:rehearsal_detail', args=[self.past.pk]))
         self.assertNotIn('這場誰會來', r.content.decode())
 
+    def test_home_switch_to_other_rehearsal(self):
+        """首頁點名表預設今天／下次那場，?rehearsal= 可切換回看其他週；下拉列出各場排練"""
+        self.client.force_login(self.officer)
+        home = reverse('public:index')
+        r = self.client.get(home)
+        self.assertEqual(r.context['roll_call_rehearsal'], self.rehearsal)
+        self.assertContains(r, f'{home}?rehearsal={self.past.pk}#roll-call-card')
+        r = self.client.get(f'{home}?rehearsal={self.past.pk}')
+        self.assertEqual(r.context['roll_call_rehearsal'], self.past)
+        self.assertEqual(self._status(r.context['roll_call'], self.member), 'absent')
+        self.assertContains(r, reverse('events:rehearsal_roll_call', args=[self.past.pk]))
+
+    def test_home_switch_ignores_bad_param_and_members(self):
+        """參數不合法時用預設那場；團員帶參數也看不到點名表"""
+        home = reverse('public:index')
+        self.client.force_login(self.officer)
+        self.assertEqual(self.client.get(f'{home}?rehearsal=abc').context['roll_call_rehearsal'], self.rehearsal)
+        self.client.force_login(self.member)
+        self.assertNotIn('roll_call', self.client.get(f'{home}?rehearsal={self.past.pk}').context)
+
+    def test_roll_call_page_switch(self):
+        """完整點名表頁也有排練切換下拉，連到其他場的點名表"""
+        self.client.force_login(self.officer)
+        r = self.client.get(reverse('events:rehearsal_roll_call', args=[self.rehearsal.pk]))
+        self.assertContains(r, 'id="rehearsal-switch"')
+        self.assertContains(r, reverse('events:rehearsal_roll_call', args=[self.past.pk]))
+
 
 class RehearsalRollCallEditTest(TestCase):
     """補點名：幹部／管理員可直接設定已開始排練的出席／請假／缺席，團員不行，未開始的排練不行"""
