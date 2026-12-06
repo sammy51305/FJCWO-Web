@@ -2,7 +2,7 @@
 
 本文件說明如何執行測試、目前的測試覆蓋範圍，以及新增測試的慣例。
 
-> 最後更新：2026-12-06（共 777 個測試；公告列表加複製按鈕、懸停說明與預覽小視窗 `CopyLineMessageTest`）；2026-12-06（共 774 個測試；複製 LINE 按鈕寫明內容、演出活動按鈕移進演出資訊框 `CopyLineMessageTest`）；2026-12-06（共 773 個測試；QR 簽到改為打開即簽到 `QRCodeTest`）；2026-12-05（共 770 個測試；補點名可勾選多人一次設定 `RehearsalRollCallEditTest`）；2026-12-05（共 769 個測試；我的簽到記錄＋我的請假合併為「我的出席」`PracticeMenuTest`、`LeaveCancelAndEntryTest`，請假統計併入出席統計 `LeaveStatsTest`）；2026-12-05（共 766 個測試；演出活動排練時間表加「補點名」按鈕 `RehearsalRollCallEditTest`）；2026-12-05（共 765 個測試；LINE 自動推播改預設關閉、各頁「複製 LINE 訊息」`LinePushSwitchTest`、`CopyLineMessageTest`，公告轉 LINE 純文字 `LineTextTest`；LINE 分群推播：幹部限定公告送幹部群 `LineGroupRoutingTest`、`AnnouncementLineRoutingTest`，取群組 ID 的 webhook `LineWebhookTest`，公告管理頁顯示 LINE 本月用量 `LineUsageTest`）；2026-12-04（共 739 個測試；異地備份來源不見時不誤刪雲端 `OffsiteBackupSafetyTest`）；2026-12-04（共 736 個測試；幹部／管理員補點名 `RehearsalRollCallEditTest`）；2026-11-30（共 729 個測試；團費收繳狀況可搜尋姓名、依樂器與狀態篩選 `MembershipFeeReportTest`）；2026-11-30（共 727 個測試；團員首頁與排練詳情顯示「這場誰會來」`RehearsalRollCallTest`）；2026-11-29（共 724 個測試；CSRF 驗證失敗改為友善處理、登入頁不快取 `CsrfFailureTest`；登入頁「忘記密碼」寄重設連結 `ForgotPasswordTest`；單場排練點名表、簽到後不再顯示「我要簽到」`RehearsalRollCallTest`）；2026-11-22（登入失敗 5 次鎖 15 分鐘 `LoginThrottleTest`、登入頁顯示錯誤訊息）；2026-11-20（共 695 個測試；幹部代登記團費可選現金／轉帳、記末五碼 `FeeEditTest`）；2026-11-20（共 689 個測試；入團申請擋下已有帳號的 Email、比對不分大小寫 `RegistrationTest`）；2026-11-20（共 686 個測試；團費登記可選一般／學生團費 `FeeEditTierTest`、後台改團費同步收入與補登指令 `FeeIncomeBackfillTest`）；2026-11-20（共 675 個測試；公告內容改用 Quill 格式化文字、HTML 白名單過濾 `AnnouncementRichTextTest`）；2026-11-19（共 666 個測試；關於百韻「人物介紹」排版與公開照片路徑 `AboutProfileSectionTest`）；2026-11-18（收支分類補上試算表預算項目、匯入改依分類名稱對照；幹部重設團員臨時密碼 `MemberResetPasswordTest`）；2026-11-16（登入閒置 8 小時逾時 `SessionTimeoutTest`）；2026-11-13（入團申請審核列表改依狀態排序（待審核→已核准→已拒絕）；新增「我的簽到記錄」頁 `PracticeMenuTest`；收款 QR Code 換圖刪舊檔、/media/ 需登入 `PaymentConfigTest`）；2026-11-12（團員撤銷請假、我的請假頁直接列近期排練 `LeaveCancelAndEntryTest`；帳號密碼信附登入網址 `TempPasswordEmailTest`）；2026-11-10（新增 Google 帳號登入與綁定 `GoogleLoginTest`、`<td>` 不可加 d-flex 的模板檢查）；2026-11-08（收支分類改為資料表，試算表匯入補場地、演出、幹部借款、先墊付）
+> 最後更新：2026-12-06（共 788 個測試；團練後加練調查 `ExtraPracticeTest`，訊息時間改為台灣時間 `FmtDtLocalTimeTest`）；2026-12-06（共 777 個測試；公告列表加複製按鈕、懸停說明與預覽小視窗 `CopyLineMessageTest`）；2026-12-06（共 774 個測試；複製 LINE 按鈕寫明內容、演出活動按鈕移進演出資訊框 `CopyLineMessageTest`）；2026-12-06（共 773 個測試；QR 簽到改為打開即簽到 `QRCodeTest`）；2026-12-05（共 770 個測試；補點名可勾選多人一次設定 `RehearsalRollCallEditTest`）；2026-12-05（共 769 個測試；我的簽到記錄＋我的請假合併為「我的出席」`PracticeMenuTest`、`LeaveCancelAndEntryTest`，請假統計併入出席統計 `LeaveStatsTest`）；2026-12-05（共 766 個測試；演出活動排練時間表加「補點名」按鈕 `RehearsalRollCallEditTest`）；2026-12-05（共 765 個測試；LINE 自動推播改預設關閉、各頁「複製 LINE 訊息」`LinePushSwitchTest`、`CopyLineMessageTest`，公告轉 LINE 純文字 `LineTextTest`；LINE 分群推播：幹部限定公告送幹部群 `LineGroupRoutingTest`、`AnnouncementLineRoutingTest`，取群組 ID 的 webhook `LineWebhookTest`，公告管理頁顯示 LINE 本月用量 `LineUsageTest`）；2026-12-04（共 739 個測試；異地備份來源不見時不誤刪雲端 `OffsiteBackupSafetyTest`）；2026-12-04（共 736 個測試；幹部／管理員補點名 `RehearsalRollCallEditTest`）；2026-11-30（共 729 個測試；團費收繳狀況可搜尋姓名、依樂器與狀態篩選 `MembershipFeeReportTest`）；2026-11-30（共 727 個測試；團員首頁與排練詳情顯示「這場誰會來」`RehearsalRollCallTest`）；2026-11-29（共 724 個測試；CSRF 驗證失敗改為友善處理、登入頁不快取 `CsrfFailureTest`；登入頁「忘記密碼」寄重設連結 `ForgotPasswordTest`；單場排練點名表、簽到後不再顯示「我要簽到」`RehearsalRollCallTest`）；2026-11-22（登入失敗 5 次鎖 15 分鐘 `LoginThrottleTest`、登入頁顯示錯誤訊息）；2026-11-20（共 695 個測試；幹部代登記團費可選現金／轉帳、記末五碼 `FeeEditTest`）；2026-11-20（共 689 個測試；入團申請擋下已有帳號的 Email、比對不分大小寫 `RegistrationTest`）；2026-11-20（共 686 個測試；團費登記可選一般／學生團費 `FeeEditTierTest`、後台改團費同步收入與補登指令 `FeeIncomeBackfillTest`）；2026-11-20（共 675 個測試；公告內容改用 Quill 格式化文字、HTML 白名單過濾 `AnnouncementRichTextTest`）；2026-11-19（共 666 個測試；關於百韻「人物介紹」排版與公開照片路徑 `AboutProfileSectionTest`）；2026-11-18（收支分類補上試算表預算項目、匯入改依分類名稱對照；幹部重設團員臨時密碼 `MemberResetPasswordTest`）；2026-11-16（登入閒置 8 小時逾時 `SessionTimeoutTest`）；2026-11-13（入團申請審核列表改依狀態排序（待審核→已核准→已拒絕）；新增「我的簽到記錄」頁 `PracticeMenuTest`；收款 QR Code 換圖刪舊檔、/media/ 需登入 `PaymentConfigTest`）；2026-11-12（團員撤銷請假、我的請假頁直接列近期排練 `LeaveCancelAndEntryTest`；帳號密碼信附登入網址 `TempPasswordEmailTest`）；2026-11-10（新增 Google 帳號登入與綁定 `GoogleLoginTest`、`<td>` 不可加 d-flex 的模板檢查）；2026-11-08（收支分類改為資料表，試算表匯入補場地、演出、幹部借款、先墊付）
 
 ---
 
@@ -90,7 +90,7 @@ python manage.py test --noinput
 
 ## 目前測試總覽
 
-共 **777 個測試**，分布在 8 個 app。
+共 **788 個測試**，分布在 8 個 app。
 
 > 2026-12-04 補點名：以 **SQLite 暫時設定**跑全站 736 個全數通過；尚待在 PostgreSQL 上跑一次全站確認。
 
@@ -134,7 +134,7 @@ python manage.py test --noinput
 | `MemberDirectoryReportTest` | 通訊錄列印報表：存取控制（未登入/一般團員無權限含電話Email→導回通訊錄/幹部可看）、顯示姓名電話Email、依樂器族群分組、列印按鈕、status 篩選（預設在團排除退團、inactive、all）|
 | `GuestManageTest` | 客座團員（槍手）管理：存取控制、CRUD（新增設 role=guest／不可登入／空 email 存 NULL、姓名必填、email 重複擋、編輯、刪除）、轉正（改 member／補 email／開通登入／強制改密碼、缺 email 擋）、資安（guest 即使有密碼也被登入表單擋、通訊錄排除 guest、guest 列表顯示）|
 
-### `apps/events/tests.py`（203 個）
+### `apps/events/tests.py`（213 個）
 
 | Class | 測試內容 |
 |-------|---------|
@@ -145,6 +145,7 @@ python manage.py test --noinput
 | `QRCodeTest` | QR 管理頁存取控制、產生 token、重新產生換 UUID、小時數邊界、停用/啟用 toggle、打開簽到頁即簽到（2026-12-06 起無確認按鈕）、沒登入導到登入頁且 next 帶回簽到頁、已簽到再開不改簽到時間、QR 停用時不簽到、請假者掃碼改為出席、舊確認網址轉回簽到頁、團員簽到入口（排練詳情頁／首頁在 QR 有效時顯示「我要簽到」，無 QR 或已停用時不顯示）|
 | `RehearsalRollCallTest` | 單場排練點名表：出席／已核准請假／待審核請假／未簽到各自歸類、已簽到優先於待審請假、截止後無紀錄算缺席、依樂器分類排序且未設定樂器排最後、排除槍手與已退團、點名表頁限幹部、幹部首頁下方顯示而團員看不到；QR 有效時簽到後首頁與排練詳情改顯示「已簽到」不再出現「我要簽到」；名單檢視資料每人一筆並帶樂器／狀態排序值、分類篩選只列有人的分類（篩選與排序本身是前端 JS，見下方未覆蓋表）；團員版「誰會來」只列已簽到與未簽到的人、請假（含待審）與缺席只算人數，團員首頁與排練詳情顯示但不含請假者姓名與原因，幹部、訪客與已過的排練不顯示 |
 | `RehearsalRollCallEditTest` | 補點名：幹部送出後寫入出席紀錄、沒選的人不動、每筆異動記 log；管理員也能補；出席改缺席時更新原紀錄並清掉簽到時間；不合法的值（如 pending）不寫入；一般團員被擋；未開始的排練不能補、點名表不顯示按鈕（已開始的才顯示）；表單列出團員並預選既有狀態；勾選框、批次標記按鈕（標記為出席／請假／缺席）、待儲存標示、樂器下拉（附人數）與姓名搜尋都在、勾選框不會被送出；演出活動頁排練時間表對幹部在已開始的排練顯示「補點名」、未開始的不顯示、團員看不到 |
+| `ExtraPracticeTest` | 團練後加練調查：幹部設定時段／費用／說明／截止、結束早於開始或費用非整數不存、新設定帶入上一場且截止預設排練開始、團員不能設定；團員回覆要＋備註且截止前可改（只有一筆）、截止後與槍手不能回覆；均攤無條件進位、團員看得到參加名單但看不到還沒回覆；幹部看得到還沒回覆（不含槍手）與「複製加練調查」；首頁顯示卡片且回覆後回首頁；取消調查時回覆一併刪除 |
 | `PracticeMenuTest` | 導覽列「團練」下拉含四個入口（簽到／我的出席／團練日誌／我的團費；樂譜庫存在幹部區、團員看不到）、團練日誌需登入、只列已開始排練並標示有無摘要；**我的出席**（2026-12-05 合併我的簽到記錄＋我的請假）需登入、今天以前在「過去」與以後在「近期」分開、過去無紀錄＝缺席且不預先建列、只算自己的出席、過去的請假附原因與審核結果、排練詳情（未來與過去場次）都有「我的出席」入口、舊網址轉到我的出席；簽到入口有 QR 時導向簽到頁／沒有時導到「我的出席」並說明可直接請假 |
 | `LeaveCancelAndEntryTest` | 團員撤銷請假（2026-11 回饋）：待審核可撤銷且申請列刪除、已核准撤銷時一併拿掉「請假」出席紀錄、已簽到（出席）不被刪、被拒絕不可撤、過截止不可撤、不能撤別人的（404）、GET 不撤銷、撤銷按鈕只出現在可撤的那筆；「我的出席」列近期排練與申請連結、已申請顯示狀態不再給連結、已過與已取消演出的排練不列 |
 | `EventListDownloadButtonTest` | 演出活動列表每場即將到來的演出旁有「下載我的樂譜」並連到該場分譜下載頁 |
@@ -211,7 +212,7 @@ python manage.py test --noinput
 | `AnnouncementRichTextTest` | 公告格式化文字（Quill）：工具列格式（字級、粗斜底線刪除線、顏色底色、清單縮排、對齊、連結）存檔保留，格式疊加時寫在 `<u>`／`<strong>` 上的字級與顏色也保留；`<script>`／事件屬性／`javascript:`／白名單外 class 與樣式被拿掉；空白編輯器 `<p><br></p>` 視為沒填；沒跑 JS 的純文字原樣保存；詳情頁輸出格式並載入 Quill 樣式、顯示時再過濾一次；舊純文字跳脫後一行一段；編輯頁載入編輯器並帶入既有內容 |
 | `LineTextTest` | 公告內容轉 LINE 純文字：一段一行、空行保留、粗體拿掉；編號／項目清單與縮排層級（全形空白，各層各自編號）；段落縮排、連結附網址；&nbsp; 與跳脫字元還原、多個空行縮成一個；舊純文字公告原樣保留 |
 
-### `apps/notifications/tests.py`（29 個）
+### `apps/notifications/tests.py`（30 個）
 
 | Class | 測試內容 |
 |-------|---------|
@@ -222,6 +223,7 @@ python manage.py test --noinput
 | `LineUsageTest` | LINE 本月用量：剩餘則數與各群組「約還能推幾次」（剩餘 ÷ 人數）、未設定的群組、10 分鐘快取；沒 token 不查、查詢失敗回 None；公告管理頁顯示用量 |
 | `LinePushSwitchTest` | 自動推播總開關：預設關閉；關閉時有 token 也不推、不查用量（推播類測試以 `override_settings(LINE_PUSH_ENABLED=True)` 打開）|
 | `CopyLineMessageTest` | 「複製…訊息」＋「預覽」：幹部在公告列表（每則）、公告、演出活動、排練詳情頁看得到按鈕（複製公告訊息／演出訊息／排練通知），懸停說明寫明內容與 LINE 格式，預覽小視窗只對幹部載入；演出活動的按鈕在「演出資訊」框裡（標題、轉純文字的內容、詳情網址），團員看不到；有 SITE_URL 時網址用它；開關打開時推播文字與複製的一致 |
+| `FmtDtLocalTimeTest` | 訊息裡的時間轉成台灣時間（UTC 01:00 → 09:00），修正複製的排練通知差 8 小時 |
 
 ### `apps/public/tests.py`（101 個）
 

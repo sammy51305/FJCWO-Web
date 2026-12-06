@@ -90,6 +90,10 @@ def index(request):
         # 已簽到就不再顯示「我要簽到」：QR Code 有效不代表這個人還沒簽（2026-11 回饋）
         from apps.events.views import my_checkin
         context['my_checkin'] = my_checkin(rehearsal, request.user)
+        # 團練後加練調查：這場有設定才顯示，團員可直接在首頁回覆
+        if rehearsal:
+            from apps.events.extra_practice import build_extra_practice
+            context['extra'] = build_extra_practice(rehearsal, request.user)
         # 下載音樂會譜：尚未結束、未取消的演出（最近的 3 場），各連到依樂器篩選的分譜下載頁
         from apps.events.models import PerformanceEvent
         context['download_events'] = list(

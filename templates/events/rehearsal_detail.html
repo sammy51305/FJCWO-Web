@@ -86,8 +86,17 @@
   <a href="{% url 'events:qr_manage' rehearsal.pk %}" class="btn btn-outline-primary btn-sm">
     <i class="bi bi-qr-code-scan"></i> QR 簽到管理
   </a>
+  {% if not extra %}
+  <a href="{% url 'events:extra_practice_edit' rehearsal.pk %}" class="btn btn-outline-primary btn-sm">
+    <i class="bi bi-music-note-beamed"></i> 設定團練後加練
+  </a>
+  {% endif %}
   {% endif %}
 </div>
+
+{% if extra %}
+<div class="mt-4">{% include "events/_extra_practice.html" %}</div>
+{% endif %}
 
 {% if expected %}
 <div class="card mt-4">

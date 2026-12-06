@@ -7,9 +7,9 @@
 from django import template
 
 from apps.announcements.models import Announcement
-from apps.events.models import PerformanceEvent, Rehearsal
+from apps.events.models import ExtraPractice, PerformanceEvent, Rehearsal
 
-from ..messages import announcement_message, event_message, rehearsal_message
+from ..messages import announcement_message, event_message, extra_practice_message, rehearsal_message
 
 register = template.Library()
 
@@ -20,6 +20,8 @@ _BUILDERS = {
     Announcement: (announcement_message, '複製公告訊息', _LINE_FORMAT),
     PerformanceEvent: (event_message, '複製演出訊息', f'演出名稱、類型、日期、場地的通知，{_LINE_FORMAT}'),
     Rehearsal: (rehearsal_message, '複製排練通知', f'這次排練的日期、地點通知，{_LINE_FORMAT}'),
+    ExtraPractice: (extra_practice_message, '複製加練調查',
+                    f'團練後加練的時段、場地費與回覆連結，{_LINE_FORMAT}'),
 }
 
 

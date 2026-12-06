@@ -35,6 +35,7 @@
    - [4.20 關於百韻內容管理（public）](#420-關於百韻內容管理public)
    - [4.21 組織章程管理（public）](#421-組織章程管理public)
    - [4.22 演出出席意願（events）](#422-演出出席意願events)
+   - [4.24 團練後加練調查（events）](#424-團練後加練調查events)
 
 **附錄**
 
@@ -174,7 +175,8 @@ Venue ──→ VenueTimeSlot
   │         ├──→ Rehearsal ──→ RehearsalQRToken
   │         │         │
   │         │         ├──→ RehearsalAttendance ──→ User
-  │         │         └──→ LeaveRequest ──→ User
+  │         │         ├──→ LeaveRequest ──→ User
+  │         │         └──→ ExtraPractice（一對一，團練後加練調查）──→ ExtraPracticeResponse ──→ User
   │
   └── PerformanceAttendance ──→ User（intent 事前意願三態 ／ attended 事後到場）
 
@@ -216,6 +218,9 @@ unique_together = [['rehearsal', 'member']]
 
 # LeaveRequest：同一場排練，同一位團員只能申請一次請假
 unique_together = [['member', 'rehearsal']]
+
+# ExtraPracticeResponse：同一場加練調查，同一位團員只有一筆回覆（改回覆用 update_or_create）
+unique_together = [['practice', 'member']]
 ```
 
 這樣在 view 裡用 `get_or_create` 就不會重複建資料。
@@ -2209,6 +2214,30 @@ python manage.py import_sheet 團練紀錄.xlsx --operator <幹部帳號> --comm
 | 出席紀錄只對照「有點名」的日期欄 | 整季日期會先排好；還沒點名、系統也還沒建的排練不該報錯 |
 | 欄位標題對不上就整份拒絕 | 範本被改過時寧可停下來，也不猜欄位位置 |
 | 試算表不放敏感個資（身分證、住址、生日） | 這些欄位在系統是加密存放（§4.2 #13-1），不該在試算表裡流傳；上線後由團員自行補填 |
+
+---
+
+### 4.24 團練後加練調查（events）
+
+**檔案**：`apps/events/models.py`（`ExtraPractice`、`ExtraPracticeResponse`）、`apps/events/extra_practice.py`（統計）、
+`views.extra_practice_edit`／`extra_practice_respond`、`templates/events/_extra_practice.html`（卡片）、`extra_practice_form.html`。
+路由：`/events/rehearsal/<pk>/extra-practice/`（設定，幹部）、`…/extra-practice/respond/`（回覆，POST）。
+
+**背景（2026-12-06）**：世韻除了大型團練教室還有小型練習空間，老師想知道週日團練完、下午有多少人要留下來加練。
+
+| 決定 | 內容 |
+|------|------|
+| 頻率 | 每週都問；掛在每場排練上（`ExtraPractice` 與 `Rehearsal` 一對一），幹部按「設定團練後加練」才出現 |
+| 幹部設定 | 時段（老師選好）、場地總費用、說明（選填）、回覆截止；**新設定時帶入上一場的時段、費用與說明**，截止預設排練開始時間；可取消（回覆一併刪除）|
+| 團員回覆 | 只有「要／不要」＋一句備註，截止前可改；不分聲部、不設人數上限 |
+| 費用 | 參加的人均攤：`ceil(場地總費用 ÷ 參加人數)`，隨回覆即時更新；**系統不收費、不記帳**，由加練的人自行處理 |
+| 誰看得到什麼 | 團員看得到參加名單（含備註）、不參加人數與每人約多少；「還沒回覆」名單只給幹部，方便提醒 |
+| 對象 | 與點名表相同：在團、排除管理員與槍手 |
+
+**顯示位置**：排練詳情頁（按鈕列下方）、首頁「演出活動」區塊下方（首頁那場排練有設定時）；回覆後回到原頁（`next`，以
+`url_has_allowed_host_and_scheme` 檢查）。幹部可「複製加練調查」貼到 LINE 群組（時段、場地費、截止與回覆網址，見 §4.18）。
+
+**同時修正**：`notifications.utils.fmt_dt` 原本直接格式化 UTC 時間，複製的排練通知、演出訊息時間會差 8 小時；改為先轉本地時區。
 
 ---
 

@@ -5,6 +5,7 @@
 """
 from django.conf import settings
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.announcements.richtext import line_text
 
@@ -57,3 +58,19 @@ def rehearsal_message(rehearsal, kind=None, request=None):
         '',
         f'詳情：{url}',
     ])
+
+
+def extra_practice_message(practice, request=None):
+    """團練後加練調查：時段、場地費（均攤）、說明、截止與回覆網址（排練詳情頁）。"""
+    rehearsal = practice.rehearsal
+    url = absolute_url(reverse('events:rehearsal_detail', args=[rehearsal.pk]), request)
+    lines = [
+        f'🎶 團練後加練調查：{timezone.localtime(rehearsal.date):%m/%d} {rehearsal}後',
+        f'時段：{practice.start_time:%H:%M}–{practice.end_time:%H:%M}',
+        f'場地費 {practice.room_fee} 元，參加的人均攤',
+    ]
+    if practice.note:
+        lines.append(practice.note)
+    lines += ['', f'請在 {fmt_dt(practice.deadline)} 前回覆要不要參加：', url]
+    return '\n'.join(lines)
+

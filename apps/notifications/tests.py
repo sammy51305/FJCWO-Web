@@ -366,3 +366,14 @@ class CopyLineMessageTest(TestCase):
         with patch('apps.announcements.views.push_line_message') as push:
             self.client.post(reverse('announcements:announcement_publish', args=[self.announcement.pk]))
         self.assertEqual(push.call_args.args[0], announcement_message(self.announcement))
+
+
+class FmtDtLocalTimeTest(TestCase):
+    """訊息裡的時間一律是台灣時間（2026-12-06 修正：原本直接格式化 UTC，差 8 小時）"""
+
+    def test_converts_aware_utc_to_local(self):
+        import datetime as dt
+        from apps.notifications.utils import fmt_dt
+
+        utc_moment = dt.datetime(2026, 12, 6, 1, 0, tzinfo=dt.timezone.utc)
+        self.assertEqual(fmt_dt(utc_moment), '2026/12/06（週日）09:00')

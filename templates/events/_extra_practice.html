@@ -1,0 +1,65 @@
+{% load line_tags %}
+{% comment %}
+團練後加練調查卡片（排練詳情頁、首頁共用）。需要 extra（extra_practice.build_extra_practice）、rehearsal。
+團員：回覆要／不要＋備註、看誰要參加與每人約多少；幹部另外看「還沒回覆」名單、可設定與複製到 LINE。
+{% endcomment %}
+{% with p=extra.practice %}
+<div class="card mb-4 border-primary-subtle" id="extra-practice">
+  <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <span class="fw-semibold"><i class="bi bi-music-note-beamed me-1"></i>團練後加練：{{ p.start_time|time:"H:i" }}–{{ p.end_time|time:"H:i" }}</span>
+    {% if user.is_officer %}
+    <span class="d-flex flex-wrap gap-1">
+      {% copy_line_button p %}
+      <a href="{% url 'events:extra_practice_edit' rehearsal.pk %}" class="btn btn-sm btn-outline-secondary">
+        <i class="bi bi-pencil"></i> 設定
+      </a>
+    </span>
+    {% endif %}
+  </div>
+  <div class="card-body">
+    <p class="mb-2 small text-muted">
+      場地費 {{ p.room_fee }} 元，參加的人均攤{% if p.note %}・{{ p.note }}{% endif %}<br>
+      回覆截止：{{ p.deadline|date:"m/d（D）H:i" }}{% if not p.is_open %}（已截止）{% endif %}
+    </p>
+
+    <p class="mb-2">
+      目前 <strong class="fs-5">{{ extra.joining|length }}</strong> 人要參加{% if extra.fee_per_person is not None %}，每人約 <strong class="fs-5">{{ extra.fee_per_person }}</strong> 元{% endif %}
+      {% if extra.not_joining_count %}<span class="text-muted small ms-1">（{{ extra.not_joining_count }} 人不參加）</span>{% endif %}
+    </p>
+    {% if extra.joining %}
+    <div class="d-flex flex-wrap gap-1 mb-3">
+      {% for r in extra.joining %}
+      <span class="badge text-bg-light border fw-normal">{{ r.member.name }}{% if r.note %}<span class="text-muted">（{{ r.note }}）</span>{% endif %}</span>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if extra.can_respond %}
+    <form method="post" action="{% url 'events:extra_practice_respond' rehearsal.pk %}" class="border-top pt-3">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <div class="small mb-2">
+        你的回覆：{% if extra.mine %}<strong>{% if extra.mine.joining %}要參加{% else %}不參加{% endif %}</strong>（截止前都能改）{% else %}<span class="text-danger">還沒回覆</span>{% endif %}
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <input type="text" name="note" class="form-control form-control-sm w-auto" maxlength="100"
+               placeholder="備註（選填，例：只能到三點）" value="{{ extra.mine.note|default:'' }}">
+        <button type="submit" name="joining" value="yes"
+                class="btn btn-sm {% if extra.mine.joining %}btn-success{% else %}btn-outline-success{% endif %}">要參加</button>
+        <button type="submit" name="joining" value="no"
+                class="btn btn-sm {% if extra.mine and not extra.mine.joining %}btn-secondary{% else %}btn-outline-secondary{% endif %}">不參加</button>
+      </div>
+    </form>
+    {% elif extra.mine %}
+    <p class="small mb-0 border-top pt-3">你的回覆：<strong>{% if extra.mine.joining %}要參加{% else %}不參加{% endif %}</strong>（已截止）</p>
+    {% endif %}
+
+    {% if extra.no_reply %}
+    <details class="small mt-3">
+      <summary class="text-muted">還沒回覆 {{ extra.no_reply|length }} 人（幹部才看得到）</summary>
+      <div class="mt-1">{% for m in extra.no_reply %}{{ m.name }}{% if not forloop.last %}、{% endif %}{% endfor %}</div>
+    </details>
+    {% endif %}
+  </div>
+</div>
+{% endwith %}
