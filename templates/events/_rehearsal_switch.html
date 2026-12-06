@@ -1,0 +1,14 @@
+{% comment %}
+排練切換下拉（首頁點名表、完整點名表共用；2026-12-06 回饋：要能回頭看每一週的情況）。
+需要 rehearsal_choices（roll_call.rehearsal_choices，新到舊）、current（目前這場）、switch_url（含 {pk} 的網址樣板）。
+選了就換頁，不用另外按按鈕。
+{% endcomment %}
+<label class="visually-hidden" for="rehearsal-switch">切換排練</label>
+<select id="rehearsal-switch" class="form-select form-select-sm w-auto d-print-none"
+        onchange="location.href = this.value">
+  {% for r in rehearsal_choices %}
+  <option value="{{ r.switch_url }}"{% if r.pk == current.pk %} selected{% endif %}>
+    {{ r.date|date:"m/d（D）" }} {{ r.event.name }} 第 {{ r.sequence }} 次
+  </option>
+  {% endfor %}
+</select>

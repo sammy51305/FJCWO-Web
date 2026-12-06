@@ -171,16 +171,19 @@
   {% endif %}
 
   {% if roll_call %}
-  <!-- 幹部：這場排練的即時點名表（依樂器），完整頁面在排練詳情頁的「點名表」 -->
-  <div class="col-12">
+  <!-- 幹部：排練即時點名表（依樂器）；下拉可切換回看其他週，完整頁面在排練詳情頁的「點名表」 -->
+  <div class="col-12" id="roll-call-card">
     <div class="card">
       <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
         <span>
           <i class="bi bi-people me-1"></i>
-          {% if next_rehearsal_started %}今天{% else %}下次{% endif %}排練點名表：{{ next_rehearsal.event.name }} 第 {{ next_rehearsal.sequence }} 次
-          <span class="text-muted small fw-normal">（{{ next_rehearsal.date|date:"m/d H:i" }}）</span>
+          {% if roll_call_rehearsal == next_rehearsal %}{% if next_rehearsal_started %}今天{% else %}下次{% endif %}{% endif %}排練點名表：{{ roll_call_rehearsal.event.name }} 第 {{ roll_call_rehearsal.sequence }} 次
+          <span class="text-muted small fw-normal">（{{ roll_call_rehearsal.date|date:"m/d H:i" }}）</span>
         </span>
-        <a href="{% url 'events:rehearsal_roll_call' next_rehearsal.pk %}" class="btn btn-sm btn-outline-primary">完整點名表 →</a>
+        <span class="d-flex flex-wrap align-items-center gap-2">
+          {% include "events/_rehearsal_switch.html" with current=roll_call_rehearsal %}
+          <a href="{% url 'events:rehearsal_roll_call' roll_call_rehearsal.pk %}" class="btn btn-sm btn-outline-primary">完整點名表 →</a>
+        </span>
       </div>
       <div class="card-body">
         {% include "events/_roll_call_table.html" %}

@@ -8,6 +8,7 @@ from django.db.models import Count, Q
 from django.db.models.deletion import ProtectedError
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 
 from .models import AboutSection, CharterContent, Venue, VenueTimeSlot
@@ -146,10 +147,21 @@ def index(request):
             context['pending_fees_count'] = MembershipFee.objects.filter(
                 status=MembershipFee.Status.REPORTED
             ).count()
-            # 首頁下方：這場（今天或下次）排練的即時點名表，依樂器列出出席／請假／待審核／缺席／未簽到
-            if rehearsal:
-                from apps.events.roll_call import build_roll_call
-                context['roll_call'] = build_roll_call(rehearsal)
+            # 首頁下方：排練即時點名表，依樂器列出出席／請假／待審核／缺席／未簽到。
+            # 預設今天或下次那場；?rehearsal=<pk> 可切換回看其他週（2026-12-06 回饋）。沒有下一場時預設最近一場。
+            from apps.events.models import Rehearsal
+            from apps.events.roll_call import build_roll_call, rehearsal_choices
+            picked = request.GET.get('rehearsal', '')
+            roll_rehearsal = (
+                Rehearsal.objects.select_related('event', 'venue').filter(pk=picked).first()
+                if picked.isdigit() else None
+            ) or rehearsal or Rehearsal.objects.select_related('event', 'venue').order_by('-date').first()
+            if roll_rehearsal:
+                context['roll_call'] = build_roll_call(roll_rehearsal)
+                context['roll_call_rehearsal'] = roll_rehearsal
+                index_url = reverse('public:index')
+                context['rehearsal_choices'] = rehearsal_choices(
+                    lambda pk: f'{index_url}?rehearsal={pk}#roll-call-card')
         else:
             # 團員：同一場排練「誰會來」（只列會來的人，請假只給人數），提早到的人排椅子用
             from apps.events.views import expected_for
