@@ -3,7 +3,7 @@ from django.contrib import admin
 from apps.notifications.messages import CHANGED, NEW, event_message, rehearsal_message
 from apps.notifications.utils import push_line_message
 
-from .models import (EventPartFolder, LeaveRequest, PartAssignment,
+from .models import (EventPartFolder, ExtraPractice, ExtraPracticeResponse, LeaveRequest, PartAssignment,
                      PerformanceAttendance, PerformanceEvent,
                      Rehearsal, RehearsalAttendance, RehearsalQRToken, Setlist)
 
@@ -103,3 +103,17 @@ class LeaveRequestAdmin(admin.ModelAdmin):
     list_display = ['member', 'rehearsal', 'status', 'reviewed_by', 'reviewed_at']
     list_filter = ['status', 'rehearsal__event']
     search_fields = ['member__name']
+
+
+class ExtraPracticeResponseInline(admin.TabularInline):
+    model = ExtraPracticeResponse
+    extra = 0
+    fields = ['member', 'joining', 'note', 'updated_at']
+    readonly_fields = ['updated_at']
+
+
+@admin.register(ExtraPractice)
+class ExtraPracticeAdmin(admin.ModelAdmin):
+    list_display = ['rehearsal', 'start_time', 'end_time', 'room_fee', 'deadline']
+    list_select_related = ['rehearsal__event']
+    inlines = [ExtraPracticeResponseInline]

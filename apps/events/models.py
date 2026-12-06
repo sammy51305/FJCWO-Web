@@ -360,3 +360,66 @@ class LeaveRequest(models.Model):
 
     def __str__(self):
         return f'{self.member.name} - {self.rehearsal}'
+
+
+class ExtraPractice(models.Model):
+    """團練後加練的意願調查（2026-12-06 需求，見 DESIGN「團練後加練調查」）。
+
+    世韻除了大型團練教室，還有小型練習空間；老師想知道週日團練完、下午有多少人要留下來加練。
+    每場排練最多一筆（OneToOne）；幹部設定時段、場地總費用與回覆截止，團員回覆要／不要。
+    費用由參加的人均攤，系統只算「每人約多少」給團員參考，**不收費、不記帳**（由加練的人自行處理）。
+    """
+    rehearsal = models.OneToOneField(
+        Rehearsal, on_delete=models.CASCADE,
+        related_name='extra_practice', verbose_name='排練'
+    )
+    start_time = models.TimeField('加練開始')
+    end_time = models.TimeField('加練結束')
+    room_fee = models.PositiveIntegerField('場地總費用', help_text='參加的人均攤；0 表示免費')
+    note = models.CharField('說明', max_length=200, blank=True)
+    deadline = models.DateTimeField('回覆截止')
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='extra_practices', verbose_name='設定者'
+    )
+    updated_at = models.DateTimeField('更新時間', auto_now=True)
+
+    class Meta:
+        verbose_name = '團練後加練調查'
+        verbose_name_plural = '團練後加練調查列表'
+
+    @property
+    def is_open(self):
+        return timezone.now() <= self.deadline
+
+    def fee_per_person(self, joining_count):
+        """每人約多少（無條件進位到元）；還沒人參加時回傳 None。"""
+        if not joining_count:
+            return None
+        return -(-self.room_fee // joining_count)
+
+    def __str__(self):
+        return f'{self.rehearsal} 加練'
+
+
+class ExtraPracticeResponse(models.Model):
+    """團員對加練調查的回覆：要／不要＋一句備註，截止前可改。"""
+    practice = models.ForeignKey(
+        ExtraPractice, on_delete=models.CASCADE,
+        related_name='responses', verbose_name='加練調查'
+    )
+    member = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name='extra_practice_responses', verbose_name='團員'
+    )
+    joining = models.BooleanField('要參加')
+    note = models.CharField('備註', max_length=100, blank=True)
+    updated_at = models.DateTimeField('回覆時間', auto_now=True)
+
+    class Meta:
+        verbose_name = '加練回覆'
+        verbose_name_plural = '加練回覆列表'
+        unique_together = [['practice', 'member']]
+
+    def __str__(self):
+        return f'{self.member.name} - {self.practice}：{"要" if self.joining else "不要"}'

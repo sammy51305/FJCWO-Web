@@ -14,6 +14,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from apps.accounts.models import InstrumentFamily, User
 from apps.notifications.messages import CHANGED, NEW, event_message, rehearsal_message
@@ -21,10 +22,11 @@ from apps.notifications.utils import push_line_message
 from apps.public.models import Venue
 from apps.scores.models import Score, normalize_drive_url, validate_drive_url
 
+from .extra_practice import build_extra_practice, eligible
 from .roll_call import build_expected, build_roll_call, rehearsal_choices
 from .models import (
-    EventPartFolder, LeaveRequest, PerformanceAttendance, PerformanceEvent,
-    Rehearsal, RehearsalAttendance, RehearsalQRToken, Setlist,
+    EventPartFolder, ExtraPractice, ExtraPracticeResponse, LeaveRequest, PerformanceAttendance,
+    PerformanceEvent, Rehearsal, RehearsalAttendance, RehearsalQRToken, Setlist,
 )
 
 
@@ -88,6 +90,7 @@ def rehearsal_detail(request, pk):
         'checkin_token': qr_token.token if qr_token and qr_token.is_valid() else None,
         'my_checkin': my_checkin(rehearsal, request.user),
         'expected': expected_for(rehearsal, request.user) if rehearsal.leave_open else None,
+        'extra': build_extra_practice(rehearsal, request.user),
     })
 
 
@@ -193,6 +196,113 @@ def rehearsal_roll_call_edit(request, pk):
         'people': people,
         'choices': EDITABLE_STATUSES,
     })
+
+
+def _parse_extra_practice(post):
+    """讀加練設定表單；回傳 (欄位 dict, 錯誤訊息 list)。時間用 HH:MM，截止用 datetime-local。"""
+    errors = []
+    data = {'note': post.get('note', '').strip()[:200]}
+    for field, label in (('start_time', '加練開始'), ('end_time', '加練結束')):
+        try:
+            data[field] = timezone.datetime.strptime(post.get(field, ''), '%H:%M').time()
+        except ValueError:
+            errors.append(f'請填寫{label}時間。')
+    if not errors and data['start_time'] >= data['end_time']:
+        errors.append('加練結束時間要晚於開始時間。')
+    fee = post.get('room_fee', '').strip()
+    if fee.isdigit():
+        data['room_fee'] = int(fee)
+    else:
+        errors.append('場地總費用請填 0 以上的整數（免費填 0）。')
+    try:
+        deadline = timezone.datetime.fromisoformat(post.get('deadline', ''))
+        data['deadline'] = timezone.make_aware(deadline) if timezone.is_naive(deadline) else deadline
+    except ValueError:
+        errors.append('請填寫回覆截止時間。')
+    return data, errors
+
+
+@login_required
+def extra_practice_edit(request, rehearsal_pk):
+    """
+    設定團練後加練調查（幹部）：時段、場地總費用、說明、回覆截止；也可取消這場的調查。
+
+    每週都問（2026-12-06 需求），所以新設定時**帶入上一場的時段、費用與說明**，通常確認一下就好；
+    截止預設為排練開始時間。
+    """
+    rehearsal = get_object_or_404(Rehearsal.objects.select_related('event', 'venue'), pk=rehearsal_pk)
+    if not request.user.is_officer:
+        messages.error(request, '權限不足。')
+        return redirect('events:rehearsal_detail', pk=rehearsal_pk)
+    practice = ExtraPractice.objects.filter(rehearsal=rehearsal).first()
+
+    if request.method == 'POST':
+        if request.POST.get('action') == 'delete':
+            if practice:
+                practice.delete()
+                messages.success(request, '已取消這場的加練調查（回覆一併刪除）。')
+            return redirect('events:rehearsal_detail', pk=rehearsal_pk)
+        data, errors = _parse_extra_practice(request.POST)
+        if errors:
+            for e in errors:
+                messages.error(request, e)
+        else:
+            practice = practice or ExtraPractice(rehearsal=rehearsal, created_by=request.user)
+            for field, value in data.items():
+                setattr(practice, field, value)
+            practice.save()
+            messages.success(request, '加練調查已設定，可以按「複製加練調查」貼到 LINE 群組。')
+            return redirect('events:rehearsal_detail', pk=rehearsal_pk)
+        form = request.POST
+    elif practice:
+        form = {
+            'start_time': practice.start_time.strftime('%H:%M'),
+            'end_time': practice.end_time.strftime('%H:%M'),
+            'room_fee': practice.room_fee,
+            'note': practice.note,
+            'deadline': timezone.localtime(practice.deadline).strftime('%Y-%m-%dT%H:%M'),
+        }
+    else:
+        last = (ExtraPractice.objects.exclude(rehearsal=rehearsal)
+                .order_by('-rehearsal__date').first())
+        form = {
+            'start_time': last.start_time.strftime('%H:%M') if last else '',
+            'end_time': last.end_time.strftime('%H:%M') if last else '',
+            'room_fee': last.room_fee if last else '',
+            'note': last.note if last else '',
+            'deadline': timezone.localtime(rehearsal.date).strftime('%Y-%m-%dT%H:%M'),
+        }
+    return render(request, 'events/extra_practice_form.html', {
+        'rehearsal': rehearsal,
+        'practice': practice,
+        'form': form,
+    })
+
+
+@login_required
+def extra_practice_respond(request, rehearsal_pk):
+    """團員回覆加練調查：要／不要＋備註（POST），截止前可改；回到原本的頁面（首頁或排練詳情）。"""
+    rehearsal = get_object_or_404(Rehearsal, pk=rehearsal_pk)
+    back = request.POST.get('next', '')
+    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
+        back = reverse('events:rehearsal_detail', args=[rehearsal_pk])
+    if request.method != 'POST':
+        return redirect(back)
+    practice = get_object_or_404(ExtraPractice, rehearsal=rehearsal)
+    choice = request.POST.get('joining')
+    if not practice.is_open:
+        messages.error(request, '加練調查已截止，無法再回覆。')
+    elif not eligible(request.user):
+        messages.error(request, '這個帳號不需要回覆加練調查。')
+    elif choice not in ('yes', 'no'):
+        messages.error(request, '請選擇要或不要。')
+    else:
+        ExtraPracticeResponse.objects.update_or_create(
+            practice=practice, member=request.user,
+            defaults={'joining': choice == 'yes', 'note': request.POST.get('note', '').strip()[:100]},
+        )
+        messages.success(request, '已回覆加練：要參加。' if choice == 'yes' else '已回覆加練：不參加。')
+    return redirect(back)
 
 
 @login_required

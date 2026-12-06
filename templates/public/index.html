@@ -137,6 +137,13 @@
     </div>{# /border #}
   </div>
 
+  {% if extra %}
+  <!-- 團練後加練調查（同一場排練；回覆後回到首頁） -->
+  <div class="col-12">
+    {% include "events/_extra_practice.html" with rehearsal=next_rehearsal %}
+  </div>
+  {% endif %}
+
   {% if user.is_officer %}
   {% if pending_registrations_count or pending_leaves_count or pending_fees_count %}
   <!-- 幹部：待我處理的事項（所有待審核／待確認集中一處，#12）-->

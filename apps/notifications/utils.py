@@ -5,6 +5,7 @@ import urllib.error
 import urllib.request
 
 from django.conf import settings
+from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
@@ -113,5 +114,11 @@ def line_usage():
 
 
 def fmt_dt(dt) -> str:
+    """訊息裡的日期時間，一律換成本地時區（台灣）再格式化。
+
+    資料庫存 UTC，直接 strftime 會差 8 小時（2026-12-06 發現：複製的排練通知時間比頁面早 8 小時）。
+    """
+    if timezone.is_aware(dt):
+        dt = timezone.localtime(dt)
     weekday = _WEEKDAYS[dt.weekday()]
     return dt.strftime(f'%Y/%m/%d（週{weekday}）%H:%M')

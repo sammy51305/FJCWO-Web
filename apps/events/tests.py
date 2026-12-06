@@ -2499,3 +2499,142 @@ class RehearsalRollCallEditTest(TestCase):
         self.assertNotContains(r, future_url)
         self.client.force_login(self.member)
         self.assertNotContains(self.client.get(event_url), self.url)
+
+
+class ExtraPracticeTest(TestCase):
+    """團練後加練調查：幹部設定（帶入上一場）、團員回覆要／不要、均攤費用、截止、還沒回覆只給幹部、首頁也能回覆"""
+
+    def setUp(self):
+        from .models import ExtraPractice
+        self.ExtraPractice = ExtraPractice
+        self.officer = User.objects.create_user(
+            username='xp_officer', email='xp_officer@test.local', password='x',
+            name='加練幹部', role=User.Role.OFFICER)
+        self.member = User.objects.create_user(
+            username='xp_member', email='xp_member@test.local', password='x',
+            name='加練團員', role=User.Role.MEMBER)
+        self.other = User.objects.create_user(
+            username='xp_other', email='xp_other@test.local', password='x',
+            name='加練團員二', role=User.Role.MEMBER)
+        self.guest = User.objects.create_user(
+            username='xp_guest', email='xp_guest@test.local', password='x',
+            name='加練槍手', role=User.Role.GUEST)
+        venue = Venue.objects.create(name='加練場地', type=Venue.Type.REHEARSAL)
+        self.event = PerformanceEvent.objects.create(
+            name='加練演出', type=PerformanceEvent.Type.CONCERT,
+            performance_date=timezone.now() + timedelta(days=30), performance_venue=venue)
+        self.venue = venue
+        self.rehearsal = Rehearsal.objects.create(
+            event=self.event, sequence=2, venue=venue, date=timezone.now() + timedelta(days=2))
+        self.edit_url = reverse('events:extra_practice_edit', args=[self.rehearsal.pk])
+        self.respond_url = reverse('events:extra_practice_respond', args=[self.rehearsal.pk])
+        self.detail_url = reverse('events:rehearsal_detail', args=[self.rehearsal.pk])
+
+    def _practice(self, **extra):
+        data = dict(rehearsal=self.rehearsal, start_time=datetime(2000, 1, 1, 13, 30).time(),
+                    end_time=datetime(2000, 1, 1, 16, 0).time(), room_fee=1000,
+                    deadline=timezone.now() + timedelta(days=1))
+        data.update(extra)
+        return self.ExtraPractice.objects.create(**data)
+
+    def test_officer_sets_practice(self):
+        """幹部設定時段、費用、說明、截止"""
+        self.client.force_login(self.officer)
+        r = self.client.post(self.edit_url, {
+            'start_time': '13:30', 'end_time': '16:00', 'room_fee': '1200',
+            'note': '小教室 B', 'deadline': '2030-01-01T09:00'})
+        self.assertRedirects(r, self.detail_url, fetch_redirect_response=False)
+        p = self.ExtraPractice.objects.get(rehearsal=self.rehearsal)
+        self.assertEqual((p.room_fee, p.note, p.created_by), (1200, '小教室 B', self.officer))
+
+    def test_invalid_input_rejected(self):
+        """結束早於開始、費用不是整數時不存"""
+        self.client.force_login(self.officer)
+        self.client.post(self.edit_url, {
+            'start_time': '16:00', 'end_time': '13:30', 'room_fee': 'abc', 'deadline': '2030-01-01T09:00'})
+        self.assertFalse(self.ExtraPractice.objects.exists())
+
+    def test_new_form_prefills_last_practice(self):
+        """新設定時帶入上一場的時段、費用與說明；截止預設排練開始"""
+        earlier = Rehearsal.objects.create(
+            event=self.event, sequence=1, venue=self.venue, date=timezone.now() - timedelta(days=5))
+        self._practice(rehearsal=earlier, room_fee=900, note='上週的說明')
+        self.client.force_login(self.officer)
+        form = self.client.get(self.edit_url).context['form']
+        self.assertEqual((form['start_time'], form['room_fee'], form['note']), ('13:30', 900, '上週的說明'))
+        self.assertEqual(form['deadline'], timezone.localtime(self.rehearsal.date).strftime('%Y-%m-%dT%H:%M'))
+
+    def test_member_cannot_set(self):
+        """一般團員不能設定"""
+        self.client.force_login(self.member)
+        self.client.post(self.edit_url, {
+            'start_time': '13:30', 'end_time': '16:00', 'room_fee': '0', 'deadline': '2030-01-01T09:00'})
+        self.assertFalse(self.ExtraPractice.objects.exists())
+
+    def test_respond_and_change(self):
+        """團員回覆要＋備註，截止前可改成不要"""
+        from .models import ExtraPracticeResponse
+        p = self._practice()
+        self.client.force_login(self.member)
+        self.client.post(self.respond_url, {'joining': 'yes', 'note': '只能到三點'})
+        resp = ExtraPracticeResponse.objects.get(practice=p, member=self.member)
+        self.assertEqual((resp.joining, resp.note), (True, '只能到三點'))
+        self.client.post(self.respond_url, {'joining': 'no'})
+        resp.refresh_from_db()
+        self.assertFalse(resp.joining)
+        self.assertEqual(ExtraPracticeResponse.objects.count(), 1)
+
+    def test_closed_and_guest_cannot_respond(self):
+        """截止後不能回覆；槍手不在對象內"""
+        from .models import ExtraPracticeResponse
+        self._practice(deadline=timezone.now() - timedelta(minutes=1))
+        self.client.force_login(self.member)
+        self.client.post(self.respond_url, {'joining': 'yes'})
+        self.assertFalse(ExtraPracticeResponse.objects.exists())
+        self.ExtraPractice.objects.update(deadline=timezone.now() + timedelta(days=1))
+        self.client.force_login(self.guest)
+        self.client.post(self.respond_url, {'joining': 'yes'})
+        self.assertFalse(ExtraPracticeResponse.objects.exists())
+
+    def test_fee_split_and_visibility(self):
+        """均攤無條件進位；團員看得到參加名單與每人費用，看不到還沒回覆名單（幹部才有）"""
+        from .models import ExtraPracticeResponse
+        p = self._practice(room_fee=1000)
+        for m in (self.member, self.other, self.officer):
+            ExtraPracticeResponse.objects.create(practice=p, member=m, joining=True)
+        self.client.force_login(self.member)
+        r = self.client.get(self.detail_url)
+        self.assertEqual(r.context['extra']['fee_per_person'], 334)
+        self.assertContains(r, '加練團員二')
+        self.assertIsNone(r.context['extra']['no_reply'])
+        self.assertNotContains(r, '還沒回覆')
+
+    def test_officer_sees_no_reply_and_copy(self):
+        """幹部看得到還沒回覆的名單（不含槍手）與「複製加練調查」"""
+        self._practice()
+        self.client.force_login(self.officer)
+        r = self.client.get(self.detail_url)
+        names = [m.name for m in r.context['extra']['no_reply']]
+        self.assertIn('加練團員', names)
+        self.assertNotIn('加練槍手', names)
+        self.assertContains(r, '複製加練調查')
+        self.assertContains(r, '場地費 1000 元，參加的人均攤')
+
+    def test_home_shows_card_and_respond_returns_home(self):
+        """首頁顯示加練卡片，從首頁回覆後回到首頁"""
+        self._practice()
+        self.client.force_login(self.member)
+        home = reverse('public:index')
+        self.assertContains(self.client.get(home), 'id="extra-practice"')
+        r = self.client.post(self.respond_url, {'joining': 'yes', 'next': home})
+        self.assertRedirects(r, home, fetch_redirect_response=False)
+
+    def test_delete_practice(self):
+        """幹部取消這場調查，回覆一併刪除"""
+        from .models import ExtraPracticeResponse
+        p = self._practice()
+        ExtraPracticeResponse.objects.create(practice=p, member=self.member, joining=True)
+        self.client.force_login(self.officer)
+        self.client.post(self.edit_url, {'action': 'delete'})
+        self.assertFalse(self.ExtraPractice.objects.exists())
+        self.assertFalse(ExtraPracticeResponse.objects.exists())

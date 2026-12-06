@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block title %}設定團練後加練 — 百韻管樂團{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb" class="mb-3">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="{% url 'events:event_detail' rehearsal.event.pk %}">{{ rehearsal.event.name }}</a></li>
+    <li class="breadcrumb-item"><a href="{% url 'events:rehearsal_detail' rehearsal.pk %}">第 {{ rehearsal.sequence }} 次排練</a></li>
+    <li class="breadcrumb-item active">團練後加練</li>
+  </ol>
+</nav>
+
+<h2 class="mb-1">團練後加練調查</h2>
+<p class="text-muted mb-3">
+  {{ rehearsal.event.name }} 第 {{ rehearsal.sequence }} 次排練 · {{ rehearsal.date|date:"Y/m/d（D）H:i" }}
+</p>
+{% if not practice %}
+<div class="alert alert-light border small">已帶入上一場的時段、費用與說明，確認或修改後按「儲存」。截止預設為排練開始時間。</div>
+{% endif %}
+
+<form method="post" style="max-width: 32rem;">
+  {% csrf_token %}
+  <div class="row g-2 mb-3">
+    <div class="col">
+      <label class="form-label" for="start_time">加練開始</label>
+      <input type="time" class="form-control" id="start_time" name="start_time" value="{{ form.start_time }}" required>
+    </div>
+    <div class="col">
+      <label class="form-label" for="end_time">加練結束</label>
+      <input type="time" class="form-control" id="end_time" name="end_time" value="{{ form.end_time }}" required>
+    </div>
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="room_fee">場地總費用（元）</label>
+    <input type="number" class="form-control" id="room_fee" name="room_fee" min="0" step="1" value="{{ form.room_fee }}" required>
+    <div class="form-text">參加的人均攤，系統只算「每人約多少」給團員參考，不收費。免費填 0。</div>
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="note">說明（選填）</label>
+    <input type="text" class="form-control" id="note" name="note" maxlength="200" value="{{ form.note }}"
+           placeholder="例：小教室 B，自備譜架">
+  </div>
+  <div class="mb-4">
+    <label class="form-label" for="deadline">回覆截止</label>
+    <input type="datetime-local" class="form-control" id="deadline" name="deadline" value="{{ form.deadline }}" required>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> 儲存</button>
+    <a href="{% url 'events:rehearsal_detail' rehearsal.pk %}" class="btn btn-outline-secondary">取消</a>
+  </div>
+</form>
+
+{% if practice %}
+<form method="post" class="mt-4 pt-3 border-top" style="max-width: 32rem;"
+      onsubmit="return confirm('取消這場的加練調查？已收到的回覆會一併刪除。');">
+  {% csrf_token %}
+  <button type="submit" name="action" value="delete" class="btn btn-sm btn-outline-danger">取消這場的加練調查</button>
+</form>
+{% endif %}
+{% endblock %}
