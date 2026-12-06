@@ -23,7 +23,7 @@ from apps.public.models import Venue
 from apps.scores.models import Score, normalize_drive_url, validate_drive_url
 
 from .extra_practice import build_extra_practice, eligible
-from .roll_call import build_expected, build_roll_call
+from .roll_call import build_expected, build_roll_call, rehearsal_choices
 from .models import (
     EventPartFolder, ExtraPractice, ExtraPracticeResponse, LeaveRequest, PerformanceAttendance,
     PerformanceEvent, Rehearsal, RehearsalAttendance, RehearsalQRToken, Setlist,
@@ -127,6 +127,7 @@ def rehearsal_roll_call(request, pk):
     return render(request, 'events/rehearsal_roll_call.html', {
         'rehearsal': rehearsal,
         'roll_call': build_roll_call(rehearsal),
+        'rehearsal_choices': rehearsal_choices(lambda pk: reverse('events:rehearsal_roll_call', args=[pk])),
         'now': timezone.now(),
     })
 

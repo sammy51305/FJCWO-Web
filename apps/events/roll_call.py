@@ -147,3 +147,13 @@ def build_expected(rehearsal):
         rows.append({'instrument': row['instrument'], 'members': members, 'away': away})
     coming = sum(len(r['members']) for r in rows)
     return {'rows': rows, 'coming': coming, 'away': roll_call['member_count'] - coming}
+
+
+def rehearsal_choices(url_for):
+    """點名表的排練切換下拉：全部排練新到舊，每場附上切換用的網址（url_for(pk) 決定要切到哪一頁）。"""
+    from .models import Rehearsal
+
+    choices = list(Rehearsal.objects.select_related('event').order_by('-date'))
+    for r in choices:
+        r.switch_url = url_for(r.pk)
+    return choices
