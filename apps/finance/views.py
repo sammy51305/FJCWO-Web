@@ -315,6 +315,10 @@ def finance_list(request):
     if type_filter in FinanceRecord.Type.values:
         records = records.filter(type=type_filter)
     records = list(records.order_by('-date', '-id'))
+    duplicates = duplicate_fee_incomes()
+    for r in records:
+        dup_fee = duplicates.get(r.pk)
+        r.duplicate_of = dup_fee.finance_record if dup_fee else None
 
     income = sum(r.amount for r in records if r.type == FinanceRecord.Type.INCOME)
     expense = sum(r.amount for r in records if r.type == FinanceRecord.Type.EXPENSE)
@@ -325,6 +329,7 @@ def finance_list(request):
         'income': income,
         'expense': expense,
         'balance': income - expense,
+        'duplicate_count': len(duplicates),
     })
 
 
@@ -380,6 +385,33 @@ def finance_edit(request, pk):
 
 
 @login_required
+def finance_delete_duplicate(request, pk):
+    """刪除「同一人同一期多出來的團費收入」，幹部可用（2026-12 回饋）。
+
+    一般收支紀錄的刪除仍限管理員；這裡只刪 duplicate_fee_incomes() 認定的重複那筆，
+    伺服器端重新判斷一次，不是重複的（例如已被接回團費）一律不刪。
+    """
+    if not request.user.is_officer:
+        messages.error(request, '權限不足。')
+        return redirect('finance:finance_list')
+    if request.method != 'POST':
+        return redirect('finance:finance_list')
+    record = get_object_or_404(FinanceRecord, pk=pk)
+    fee = duplicate_fee_incomes().get(record.pk)
+    if fee is None:
+        messages.error(request, '這筆不是重複的團費收入，不能用這個按鈕刪除。')
+        return redirect('finance:finance_list')
+    desc, amount, date = record.description, record.amount, record.date
+    record.delete()
+    messages.success(
+        request,
+        f'已刪除重複的團費收入：{date:%Y/%m/%d}「{desc}」{amount:.0f} 元'
+        f'（保留 {fee.finance_record.date:%Y/%m/%d} 那筆）。',
+    )
+    return redirect('finance:finance_list')
+
+
+@login_required
 def finance_delete(request, pk):
     """刪除收支紀錄限管理員（財務資料敏感，比照樂譜/團員/演出的刪除權限）。"""
     record = get_object_or_404(FinanceRecord, pk=pk)
@@ -431,6 +463,31 @@ def find_unlinked_fee_income(fee):
         )
         .order_by('date', 'id')
     )
+
+
+def duplicate_fee_incomes():
+    """收支明細裡「同一人同一期多出來的團費收入」：說明文字指向某筆已繳團費、自己卻沒接到團費，
+    而那筆團費已經連到另一筆收入。回傳 {多出來的收入 id: 那筆已繳團費}（團費已 select_related 它自己的收入）。
+
+    判斷嚴格（必須有另一筆收入確實連在團費上），所以這些可以放心刪；
+    收支明細清單（幹部可刪）與 sync_fee_income 指令共用這個判斷。
+    """
+    by_desc = {}
+    paid = (
+        MembershipFee.objects.filter(status=MembershipFee.Status.PAID, finance_record__isnull=False)
+        .select_related('member', 'period', 'finance_record')
+    )
+    for fee in paid:
+        by_desc.setdefault(fee_income_description(fee), fee)
+    if not by_desc:
+        return {}
+    unlinked = FinanceRecord.objects.filter(
+        type=FinanceRecord.Type.INCOME,
+        category=FinanceCategory.membership(),
+        membership_fee__isnull=True,
+        description__in=list(by_desc),
+    ).values_list('pk', 'description')
+    return {pk: by_desc[desc] for pk, desc in unlinked}
 
 
 def _sync_fee_income(fee, user):

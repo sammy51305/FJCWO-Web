@@ -1403,6 +1403,61 @@ class FeeIncomeDuplicateTest(TestCase):
         call_command('sync_fee_income', stdout=out)
         self.assertIn('沒有同一人同一期重複的團費收入', out.getvalue())
 
+    # ── 收支明細的「刪除重複」按鈕（幹部可用）──
+    def _setup_duplicate(self):
+        self._post_paid('2026-12-06')
+        kept = self._membership_income().get()
+        extra = self._manual_income('2026-12-12')
+        return kept, extra
+
+    def test_list_marks_duplicate_with_delete_button(self):
+        """收支明細把重複的那筆標出來（提示列、重複標籤、刪除重複按鈕），保留的那筆沒有"""
+        kept, extra = self._setup_duplicate()
+        r = self.client.get(reverse('finance:finance_list'))
+        self.assertContains(r, '發現 <strong>1</strong> 筆重複的團費收入')
+        self.assertContains(r, reverse('finance:finance_delete_duplicate', args=[extra.pk]))
+        self.assertNotContains(r, reverse('finance:finance_delete_duplicate', args=[kept.pk]))
+
+    def test_list_without_duplicates_has_no_warning(self):
+        """沒有重複時不顯示提示"""
+        self._post_paid()
+        r = self.client.get(reverse('finance:finance_list'))
+        self.assertNotContains(r, '筆重複的團費收入')
+        self.assertNotContains(r, '刪除重複')
+
+    def test_officer_deletes_duplicate_keeps_original(self):
+        """幹部按「刪除重複」→ 刪掉多出來那筆，團費連著的那筆保留"""
+        kept, extra = self._setup_duplicate()
+        self.client.post(reverse('finance:finance_delete_duplicate', args=[extra.pk]))
+        self.assertFalse(FinanceRecord.objects.filter(pk=extra.pk).exists())
+        fee = MembershipFee.objects.get(member=self.member, period=self.period)
+        self.assertEqual(fee.finance_record_id, kept.pk)
+
+    def test_cannot_delete_linked_or_normal_record_via_duplicate_button(self):
+        """不是重複的（團費連著的那筆、一般收支）用這個按鈕刪不掉；GET 也不會刪"""
+        kept, extra = self._setup_duplicate()
+        self.client.post(reverse('finance:finance_delete_duplicate', args=[kept.pk]))
+        other = FinanceRecord.objects.create(
+            type=FinanceRecord.Type.INCOME, category_id='sponsorship', amount=100,
+            date='2026-12-01', description='贊助', created_by=self.officer,
+        )
+        self.client.post(reverse('finance:finance_delete_duplicate', args=[other.pk]))
+        self.client.get(reverse('finance:finance_delete_duplicate', args=[extra.pk]))
+        self.assertEqual(FinanceRecord.objects.filter(pk__in=[kept.pk, other.pk, extra.pk]).count(), 3)
+
+    def test_manual_income_without_paid_fee_is_not_duplicate(self):
+        """只有手動記的、團費還沒登記已繳 → 不算重複（之後登記已繳會接上沿用）"""
+        rec = self._manual_income()
+        self.client.post(reverse('finance:finance_delete_duplicate', args=[rec.pk]))
+        self.assertTrue(FinanceRecord.objects.filter(pk=rec.pk).exists())
+
+    def test_member_cannot_delete_duplicate(self):
+        """一般團員不能用刪除重複"""
+        kept, extra = self._setup_duplicate()
+        self.client.force_login(self.member)
+        self.client.post(reverse('finance:finance_delete_duplicate', args=[extra.pk]))
+        self.assertTrue(FinanceRecord.objects.filter(pk=extra.pk).exists())
+
     def test_command_flags_same_name_accounts(self):
         """兩個同名帳號各有一筆已繳 → 提醒可能是同一人"""
         from io import StringIO
