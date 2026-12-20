@@ -2,6 +2,7 @@ from collections import defaultdict
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.db.models import Q
 from django.db.models.deletion import ProtectedError
 from django.http import FileResponse, Http404
@@ -244,6 +245,11 @@ def _apply_finance_form(request, record):
     if category_obj is None or not (category_obj.is_active or keeps_current):
         errors.append('請選擇分類。')
         category_obj = None
+    elif category_obj.code == FinanceCategory.MEMBERSHIP_CODE and not keeps_current:
+        # 團費收入由「團費登記／確認繳費」自動入帳；手動再記一筆會和自動的重複（2026-12 回饋）
+        errors.append('團費收入會在「團費登記」或「確認繳費」時自動記入收支明細，'
+                      '請改到團費收繳狀況登記，不要在這裡手動新增。')
+        category_obj = None
     elif type_ in FinanceRecord.Type.values and not category_obj.fits(type_):
         errors.append(f'分類「{category_obj.name}」不能用在'
                       f'{FinanceRecord.Type(type_).label}，請改選其他分類。')
@@ -280,11 +286,14 @@ def _apply_finance_form(request, record):
 
 
 def _finance_form_context(action, record=None, form_data=None):
-    categories = FinanceCategory.objects.filter(is_active=True)
+    # 團費由系統自動入帳，選單不列（手動記會重複）；編輯既有的團費收入時才留著它原本的分類
+    categories = FinanceCategory.objects.filter(is_active=True).exclude(
+        code=FinanceCategory.MEMBERSHIP_CODE)
     if record is not None and record.pk:
         # 編輯舊紀錄：它原本的分類即使已停用也要留在選單裡，不然一存檔就被改掉
         categories = FinanceCategory.objects.filter(
-            Q(is_active=True) | Q(code=record.category_id))
+            (Q(is_active=True) & ~Q(code=FinanceCategory.MEMBERSHIP_CODE))
+            | Q(code=record.category_id))
     return {
         'action': action,
         'record': record,
@@ -401,6 +410,29 @@ def receipt_download(request, pk):
 # ── 團費登記（MembershipFee）前端 ──────────────────────────────
 
 
+def fee_income_description(fee):
+    """團費自動收入的說明文字。_sync_fee_income 與重複檢查（find_unlinked_fee_income）共用，
+    兩邊格式必須一致，才認得出「同一人同一期」的收入。"""
+    return f'{fee.member.name}（{fee.period}）團費'
+
+
+def find_unlinked_fee_income(fee):
+    """收支明細裡「同一人同一期」、卻沒有接到任何團費的團費收入（說明文字相同、收入、團費分類）。
+
+    來源通常是幹部在收支明細手動記了一筆團費，或連結斷掉後又補建了一筆（2026-12 回饋：
+    同一人同一期的團費收入出現兩筆）。依日期、id 排序，較早的在前。
+    """
+    return (
+        FinanceRecord.objects.filter(
+            type=FinanceRecord.Type.INCOME,
+            category=FinanceCategory.membership(),
+            description=fee_income_description(fee),
+            membership_fee__isnull=True,
+        )
+        .order_by('date', 'id')
+    )
+
+
 def _sync_fee_income(fee, user):
     """
     依 fee 狀態同步對應的收支明細收入（附錄五 §9 P3，現金收付制）：
@@ -409,28 +441,45 @@ def _sync_fee_income(fee, user):
 
     收入日期以「實際收款日」（paid_at）認列，故「當年度收支」按 FinanceRecord.date 篩年份即可，
     與期別的年份脫鉤（見附錄五 §9 收入認列一節）。
+
+    防重複（2026-12 回饋：同一人同一期的團費收入多一筆）：
+    - 鎖住這筆團費再讀一次 finance_record_id：重複送出、兩位幹部同時存檔時，
+      後到的那個請求看得到先到的已建好的收入，只會更新、不會再建一筆
+    - 沒有連結時，先找收支明細裡「同一人同一期、還沒接到團費」的團費收入（例如幹部手動記過），
+      有就接上沿用，沒有才新建
     """
-    if fee.status == MembershipFee.Status.PAID:
-        rec = fee.finance_record
-        if rec is None:
-            rec = FinanceRecord(
-                type=FinanceRecord.Type.INCOME,
-                category=FinanceCategory.membership(),
-                created_by=user,
-            )
-        rec.amount = fee.amount
-        rec.date = fee.paid_at or timezone.localdate()
-        rec.description = f'{fee.member.name}（{fee.period}）團費'
-        rec.save()
-        if fee.finance_record_id != rec.pk:
-            fee.finance_record = rec
-            fee.save(update_fields=['finance_record'])
-    else:
-        rec = fee.finance_record
-        if rec is not None:
-            fee.finance_record = None
-            fee.save(update_fields=['finance_record'])
-            rec.delete()
+    if fee.pk is None:
+        return
+    with transaction.atomic():
+        # 以資料庫為準：記憶體裡的 fee 可能是送出前讀的舊狀態（finance_record 還是空的）
+        locked = MembershipFee.objects.select_for_update().get(pk=fee.pk)
+        fee.finance_record_id = locked.finance_record_id
+        if 'finance_record' in fee._state.fields_cache:
+            del fee._state.fields_cache['finance_record']
+
+        if fee.status == MembershipFee.Status.PAID:
+            rec = fee.finance_record
+            if rec is None:
+                rec = find_unlinked_fee_income(fee).first()
+            if rec is None:
+                rec = FinanceRecord(
+                    type=FinanceRecord.Type.INCOME,
+                    category=FinanceCategory.membership(),
+                    created_by=user,
+                )
+            rec.amount = fee.amount
+            rec.date = fee.paid_at or timezone.localdate()
+            rec.description = fee_income_description(fee)
+            rec.save()
+            if fee.finance_record_id != rec.pk:
+                fee.finance_record = rec
+                MembershipFee.objects.filter(pk=fee.pk).update(finance_record=rec)
+        else:
+            rec = fee.finance_record
+            if rec is not None:
+                fee.finance_record = None
+                MembershipFee.objects.filter(pk=fee.pk).update(finance_record=None)
+                rec.delete()
 
 
 @login_required

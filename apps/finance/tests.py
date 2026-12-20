@@ -284,7 +284,7 @@ class FinanceRecordCRUDTest(TestCase):
 
     def _valid_payload(self, **over):
         data = {
-            'type': 'income', 'category': 'membership', 'amount': '1000',
+            'type': 'income', 'category': 'sponsorship', 'amount': '1000',
             'date': '2026-08-03', 'description': '測試收入',
         }
         data.update(over)
@@ -1243,6 +1243,182 @@ class FeeIncomeBackfillTest(TestCase):
         rec.refresh_from_db()
         self.assertEqual(rec.amount, 4500)
         self.assertEqual(FinanceRecord.objects.count(), 1)
+
+
+class FeeIncomeDuplicateTest(TestCase):
+    """同一人同一期的團費收入不可在收支明細多一筆（2026-12 回饋：曹世懿、林家慷各多一筆 4,500）"""
+
+    def setUp(self):
+        self.officer = User.objects.create_user(
+            username='dup_officer', email='dup_officer@test.local', password='x',
+            name='防重幹部', role=User.Role.OFFICER,
+        )
+        self.member = User.objects.create_user(
+            username='dup_member', email='dup_member@test.local', password='x',
+            name='重複團員', role=User.Role.MEMBER,
+        )
+        self.period = FeePeriod.objects.create(year=2026, term='second', amount=4500)
+        self.edit_url = reverse('finance:fee_edit')
+        self.client.force_login(self.officer)
+
+    def _post_paid(self, paid_at='2026-12-06'):
+        return self.client.post(self.edit_url, {
+            'member': self.member.pk, 'period': self.period.pk, 'paid': 'on',
+            'paid_at': paid_at, 'tier': 'regular',
+        })
+
+    def _membership_income(self):
+        return FinanceRecord.objects.filter(category='membership')
+
+    def _manual_income(self, date='2026-12-06'):
+        """模擬幹部在收支明細手動記的團費收入（說明與系統格式相同、沒有接到團費）"""
+        return FinanceRecord.objects.create(
+            type=FinanceRecord.Type.INCOME, category=FinanceCategory.membership(),
+            amount=4500, date=date, description='重複團員（2026 下期）團費',
+            created_by=self.officer,
+        )
+
+    def test_resave_fee_edit_updates_not_creates(self):
+        """同一筆團費重複登記／重新存檔（含改繳費日）→ 只更新原本那筆收入"""
+        self._post_paid('2026-12-06')
+        self._post_paid('2026-12-06')
+        self._post_paid('2026-12-12')
+        self.assertEqual(self._membership_income().count(), 1)
+        self.assertEqual(str(self._membership_income().get().date), '2026-12-12')
+
+    def test_stale_fee_without_link_does_not_create_second(self):
+        """重複送出：後到的請求手上的團費還沒有連結（舊狀態）→ 以資料庫為準，不再建第二筆"""
+        from .views import _sync_fee_income
+        fee = MembershipFee.objects.create(
+            member=self.member, period=self.period, amount=4500,
+            status=MembershipFee.Status.PAID, paid_at=timezone.localdate(),
+        )
+        stale = MembershipFee.objects.get(pk=fee.pk)     # 第二個請求先讀到的
+        _sync_fee_income(fee, self.officer)              # 第一個請求建好收入
+        _sync_fee_income(stale, self.officer)            # 第二個請求
+        self.assertEqual(self._membership_income().count(), 1)
+        fee.refresh_from_db()
+        self.assertEqual(stale.finance_record_id, fee.finance_record_id)
+
+    def test_stale_full_save_then_sync_reuses_income(self):
+        """後到的請求整筆 save() 把連結蓋成空的 → 同步時接回原本那筆，不新建"""
+        from .views import _sync_fee_income
+        fee = MembershipFee.objects.create(
+            member=self.member, period=self.period, amount=4500,
+            status=MembershipFee.Status.PAID, paid_at=timezone.localdate(),
+        )
+        stale = MembershipFee.objects.get(pk=fee.pk)
+        _sync_fee_income(fee, self.officer)
+        stale.save()                                     # finance_record 被舊值（空）蓋掉
+        _sync_fee_income(stale, self.officer)
+        self.assertEqual(self._membership_income().count(), 1)
+        stale.refresh_from_db()
+        self.assertIsNotNone(stale.finance_record)
+
+    def test_existing_manual_income_is_reused(self):
+        """收支明細已有同一人同一期、沒接到團費的團費收入 → 登記已繳時接上沿用，不再多一筆"""
+        manual = self._manual_income()
+        self._post_paid('2026-12-06')
+        fee = MembershipFee.objects.get(member=self.member, period=self.period)
+        self.assertEqual(fee.finance_record_id, manual.pk)
+        self.assertEqual(self._membership_income().count(), 1)
+
+    def test_review_confirm_reuses_manual_income(self):
+        """確認團員申報也一樣沿用既有那筆"""
+        manual = self._manual_income()
+        fee = MembershipFee.objects.create(
+            member=self.member, period=self.period, amount=4500,
+            status=MembershipFee.Status.REPORTED, collected_by=self.officer,
+        )
+        self.client.post(reverse('finance:fee_review_list'), {'fee_id': fee.pk, 'action': 'confirm'})
+        fee.refresh_from_db()
+        self.assertEqual(fee.finance_record_id, manual.pk)
+        self.assertEqual(self._membership_income().count(), 1)
+
+    def test_other_period_income_not_reused(self):
+        """別期的團費收入不會被誤接"""
+        FinanceRecord.objects.create(
+            type=FinanceRecord.Type.INCOME, category=FinanceCategory.membership(),
+            amount=4500, date='2026-06-01', description='重複團員（2026 上期）團費',
+            created_by=self.officer,
+        )
+        self._post_paid()
+        self.assertEqual(self._membership_income().count(), 2)
+
+    def test_manual_create_membership_blocked(self):
+        """收支明細不能手動新增團費收入（選單不列、硬送也擋）"""
+        r = self.client.get(reverse('finance:finance_create'))
+        self.assertNotContains(r, 'value="membership"')
+        r = self.client.post(reverse('finance:finance_create'), {
+            'type': 'income', 'category': 'membership', 'amount': '4500',
+            'date': '2026-12-12', 'description': '重複團員（2026 下期）團費',
+        })
+        self.assertFalse(self._membership_income().exists())
+        self.assertContains(r, '自動記入收支明細')
+
+    def test_edit_existing_membership_income_still_allowed(self):
+        """既有的團費收入仍可編輯（分類保留團費），但別的收入不能改成團費"""
+        self._post_paid()
+        rec = self._membership_income().get()
+        r = self.client.get(reverse('finance:finance_edit', args=[rec.pk]))
+        self.assertContains(r, 'value="membership"')
+        self.client.post(reverse('finance:finance_edit', args=[rec.pk]), {
+            'type': 'income', 'category': 'membership', 'amount': '4500',
+            'date': '2026-12-06', 'description': '改過的說明',
+        })
+        rec.refresh_from_db()
+        self.assertEqual(rec.description, '改過的說明')
+
+        other = FinanceRecord.objects.create(
+            type=FinanceRecord.Type.INCOME, category_id='sponsorship', amount=100,
+            date='2026-12-01', description='贊助', created_by=self.officer,
+        )
+        self.client.post(reverse('finance:finance_edit', args=[other.pk]), {
+            'type': 'income', 'category': 'membership', 'amount': '100',
+            'date': '2026-12-01', 'description': '贊助',
+        })
+        other.refresh_from_db()
+        self.assertEqual(other.category_id, 'sponsorship')
+
+    def test_command_lists_duplicates_without_deleting(self):
+        """sync_fee_income 列出多出來的那筆（收支明細 id），不刪除"""
+        from io import StringIO
+        from django.core.management import call_command
+        self._post_paid('2026-12-06')
+        kept = self._membership_income().get()
+        extra = self._manual_income('2026-12-12')       # 已經存在的重複資料
+        out = StringIO()
+        call_command('sync_fee_income', stdout=out)
+        text = out.getvalue()
+        self.assertIn(f'可刪 → 收支明細 id={extra.pk}', text)
+        self.assertIn(f'保留 id={kept.pk}', text)
+        self.assertEqual(self._membership_income().count(), 2)
+
+    def test_command_clean_reports_no_duplicates(self):
+        """沒有重複時明白說沒有"""
+        from io import StringIO
+        from django.core.management import call_command
+        self._post_paid()
+        out = StringIO()
+        call_command('sync_fee_income', stdout=out)
+        self.assertIn('沒有同一人同一期重複的團費收入', out.getvalue())
+
+    def test_command_flags_same_name_accounts(self):
+        """兩個同名帳號各有一筆已繳 → 提醒可能是同一人"""
+        from io import StringIO
+        from django.core.management import call_command
+        twin = User.objects.create_user(
+            username='dup_twin', email='dup_twin@test.local', password='x',
+            name='重複團員', role=User.Role.MEMBER,
+        )
+        self._post_paid()
+        self.client.post(self.edit_url, {
+            'member': twin.pk, 'period': self.period.pk, 'paid': 'on',
+            'paid_at': '2026-12-12', 'tier': 'regular',
+        })
+        out = StringIO()
+        call_command('sync_fee_income', stdout=out)
+        self.assertIn('同名的兩個帳號', out.getvalue())
 
 
 class FinanceCategoryTest(TestCase):
