@@ -25,6 +25,14 @@
   </div>
 </div>
 
+{% if duplicate_count %}
+<div class="alert alert-warning">
+  <i class="bi bi-exclamation-triangle"></i>
+  發現 <strong>{{ duplicate_count }}</strong> 筆重複的團費收入（同一人同一期多記了一筆，已用黃底標出）。
+  確認後按該列的「刪除重複」即可，原本那筆會保留。
+</div>
+{% endif %}
+
 <form method="get" class="mb-3">
   <select name="type" class="form-select form-select-sm w-auto d-inline" onchange="this.form.submit()">
     <option value="">全部類型</option>
@@ -49,7 +57,7 @@
     </thead>
     <tbody>
       {% for r in records %}
-      <tr>
+      <tr{% if r.duplicate_of %} class="table-warning"{% endif %}>
         <td>{{ r.date|date:"Y/m/d" }}</td>
         <td>
           {% if r.type == 'income' %}
@@ -60,7 +68,13 @@
         </td>
         <td>{{ r.category.name }}</td>
         <td class="text-end">{{ r.amount }}</td>
-        <td class="small">{{ r.description }}</td>
+        <td class="small">
+          {{ r.description }}
+          {% if r.duplicate_of %}
+          <div><span class="badge bg-warning text-dark">重複</span>
+            <span class="text-muted">與 {{ r.duplicate_of.date|date:"Y/m/d" }} 那筆相同，這筆是多記的</span></div>
+          {% endif %}
+        </td>
         <td class="small text-muted">{{ r.related_event.name|default:"—" }}</td>
         <td>
           {% if r.attachment %}
@@ -74,7 +88,15 @@
             <a href="{% url 'finance:finance_edit' r.pk %}" class="btn btn-sm btn-outline-secondary">
               <i class="bi bi-pencil"></i>
             </a>
-            {% if user.is_superuser or user.is_admin_role %}
+            {% if r.duplicate_of %}
+            <form method="post" action="{% url 'finance:finance_delete_duplicate' r.pk %}" class="d-inline">
+              {% csrf_token %}
+              <button class="btn btn-sm btn-warning text-nowrap"
+                      onclick="return confirm('刪除這筆重複的團費收入？{{ r.duplicate_of.date|date:"Y/m/d" }} 那筆會保留。')">
+                <i class="bi bi-trash"></i> 刪除重複
+              </button>
+            </form>
+            {% elif user.is_superuser or user.is_admin_role %}
             <form method="post" action="{% url 'finance:finance_delete' r.pk %}" class="d-inline">
               {% csrf_token %}
               <button class="btn btn-sm btn-outline-danger"

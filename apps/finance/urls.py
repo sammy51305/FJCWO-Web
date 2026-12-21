@@ -22,5 +22,7 @@ urlpatterns = [
     path('records/create/', views.finance_create, name='finance_create'),
     path('records/<int:pk>/edit/', views.finance_edit, name='finance_edit'),
     path('records/<int:pk>/delete/', views.finance_delete, name='finance_delete'),
+    path('records/<int:pk>/delete-duplicate/', views.finance_delete_duplicate,
+         name='finance_delete_duplicate'),
     path('records/<int:pk>/receipt/', views.receipt_download, name='receipt_download'),
 ]

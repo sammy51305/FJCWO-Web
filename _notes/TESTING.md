@@ -2,7 +2,7 @@
 
 本文件說明如何執行測試、目前的測試覆蓋範圍，以及新增測試的慣例。
 
-> 最後更新：2026-12-06（共 791 個測試；團練後加練調查 `ExtraPracticeTest`，訊息時間改為台灣時間 `FmtDtLocalTimeTest`）；2026-12-06（共 780 個測試；點名表可用排練下拉切換回看其他週 `RehearsalRollCallTest`）；2026-12-06（共 777 個測試；公告列表加複製按鈕、懸停說明與預覽小視窗 `CopyLineMessageTest`）；2026-12-06（共 774 個測試；複製 LINE 按鈕寫明內容、演出活動按鈕移進演出資訊框 `CopyLineMessageTest`）；2026-12-06（共 773 個測試；QR 簽到改為打開即簽到 `QRCodeTest`）；2026-12-05（共 770 個測試；補點名可勾選多人一次設定 `RehearsalRollCallEditTest`）；2026-12-05（共 769 個測試；我的簽到記錄＋我的請假合併為「我的出席」`PracticeMenuTest`、`LeaveCancelAndEntryTest`，請假統計併入出席統計 `LeaveStatsTest`）；2026-12-05（共 766 個測試；演出活動排練時間表加「補點名」按鈕 `RehearsalRollCallEditTest`）；2026-12-05（共 765 個測試；LINE 自動推播改預設關閉、各頁「複製 LINE 訊息」`LinePushSwitchTest`、`CopyLineMessageTest`，公告轉 LINE 純文字 `LineTextTest`；LINE 分群推播：幹部限定公告送幹部群 `LineGroupRoutingTest`、`AnnouncementLineRoutingTest`，取群組 ID 的 webhook `LineWebhookTest`，公告管理頁顯示 LINE 本月用量 `LineUsageTest`）；2026-12-04（共 739 個測試；異地備份來源不見時不誤刪雲端 `OffsiteBackupSafetyTest`）；2026-12-04（共 736 個測試；幹部／管理員補點名 `RehearsalRollCallEditTest`）；2026-11-30（共 729 個測試；團費收繳狀況可搜尋姓名、依樂器與狀態篩選 `MembershipFeeReportTest`）；2026-11-30（共 727 個測試；團員首頁與排練詳情顯示「這場誰會來」`RehearsalRollCallTest`）；2026-11-29（共 724 個測試；CSRF 驗證失敗改為友善處理、登入頁不快取 `CsrfFailureTest`；登入頁「忘記密碼」寄重設連結 `ForgotPasswordTest`；單場排練點名表、簽到後不再顯示「我要簽到」`RehearsalRollCallTest`）；2026-11-22（登入失敗 5 次鎖 15 分鐘 `LoginThrottleTest`、登入頁顯示錯誤訊息）；2026-11-20（共 695 個測試；幹部代登記團費可選現金／轉帳、記末五碼 `FeeEditTest`）；2026-11-20（共 689 個測試；入團申請擋下已有帳號的 Email、比對不分大小寫 `RegistrationTest`）；2026-11-20（共 686 個測試；團費登記可選一般／學生團費 `FeeEditTierTest`、後台改團費同步收入與補登指令 `FeeIncomeBackfillTest`）；2026-11-20（共 675 個測試；公告內容改用 Quill 格式化文字、HTML 白名單過濾 `AnnouncementRichTextTest`）；2026-11-19（共 666 個測試；關於百韻「人物介紹」排版與公開照片路徑 `AboutProfileSectionTest`）；2026-11-18（收支分類補上試算表預算項目、匯入改依分類名稱對照；幹部重設團員臨時密碼 `MemberResetPasswordTest`）；2026-11-16（登入閒置 8 小時逾時 `SessionTimeoutTest`）；2026-11-13（入團申請審核列表改依狀態排序（待審核→已核准→已拒絕）；新增「我的簽到記錄」頁 `PracticeMenuTest`；收款 QR Code 換圖刪舊檔、/media/ 需登入 `PaymentConfigTest`）；2026-11-12（團員撤銷請假、我的請假頁直接列近期排練 `LeaveCancelAndEntryTest`；帳號密碼信附登入網址 `TempPasswordEmailTest`）；2026-11-10（新增 Google 帳號登入與綁定 `GoogleLoginTest`、`<td>` 不可加 d-flex 的模板檢查）；2026-11-08（收支分類改為資料表，試算表匯入補場地、演出、幹部借款、先墊付）
+> 最後更新：2026-12-20（共 808 個測試；收支明細標出重複的團費收入、幹部可「刪除重複」`FeeIncomeDuplicateTest`）；2026-12-20（共 802 個測試；團費收入防重複、收支明細不能手動記團費、`sync_fee_income` 列出重複收入 `FeeIncomeDuplicateTest`）；2026-12-06（共 791 個測試；團練後加練調查 `ExtraPracticeTest`，訊息時間改為台灣時間 `FmtDtLocalTimeTest`）；2026-12-06（共 780 個測試；點名表可用排練下拉切換回看其他週 `RehearsalRollCallTest`）；2026-12-06（共 777 個測試；公告列表加複製按鈕、懸停說明與預覽小視窗 `CopyLineMessageTest`）；2026-12-06（共 774 個測試；複製 LINE 按鈕寫明內容、演出活動按鈕移進演出資訊框 `CopyLineMessageTest`）；2026-12-06（共 773 個測試；QR 簽到改為打開即簽到 `QRCodeTest`）；2026-12-05（共 770 個測試；補點名可勾選多人一次設定 `RehearsalRollCallEditTest`）；2026-12-05（共 769 個測試；我的簽到記錄＋我的請假合併為「我的出席」`PracticeMenuTest`、`LeaveCancelAndEntryTest`，請假統計併入出席統計 `LeaveStatsTest`）；2026-12-05（共 766 個測試；演出活動排練時間表加「補點名」按鈕 `RehearsalRollCallEditTest`）；2026-12-05（共 765 個測試；LINE 自動推播改預設關閉、各頁「複製 LINE 訊息」`LinePushSwitchTest`、`CopyLineMessageTest`，公告轉 LINE 純文字 `LineTextTest`；LINE 分群推播：幹部限定公告送幹部群 `LineGroupRoutingTest`、`AnnouncementLineRoutingTest`，取群組 ID 的 webhook `LineWebhookTest`，公告管理頁顯示 LINE 本月用量 `LineUsageTest`）；2026-12-04（共 739 個測試；異地備份來源不見時不誤刪雲端 `OffsiteBackupSafetyTest`）；2026-12-04（共 736 個測試；幹部／管理員補點名 `RehearsalRollCallEditTest`）；2026-11-30（共 729 個測試；團費收繳狀況可搜尋姓名、依樂器與狀態篩選 `MembershipFeeReportTest`）；2026-11-30（共 727 個測試；團員首頁與排練詳情顯示「這場誰會來」`RehearsalRollCallTest`）；2026-11-29（共 724 個測試；CSRF 驗證失敗改為友善處理、登入頁不快取 `CsrfFailureTest`；登入頁「忘記密碼」寄重設連結 `ForgotPasswordTest`；單場排練點名表、簽到後不再顯示「我要簽到」`RehearsalRollCallTest`）；2026-11-22（登入失敗 5 次鎖 15 分鐘 `LoginThrottleTest`、登入頁顯示錯誤訊息）；2026-11-20（共 695 個測試；幹部代登記團費可選現金／轉帳、記末五碼 `FeeEditTest`）；2026-11-20（共 689 個測試；入團申請擋下已有帳號的 Email、比對不分大小寫 `RegistrationTest`）；2026-11-20（共 686 個測試；團費登記可選一般／學生團費 `FeeEditTierTest`、後台改團費同步收入與補登指令 `FeeIncomeBackfillTest`）；2026-11-20（共 675 個測試；公告內容改用 Quill 格式化文字、HTML 白名單過濾 `AnnouncementRichTextTest`）；2026-11-19（共 666 個測試；關於百韻「人物介紹」排版與公開照片路徑 `AboutProfileSectionTest`）；2026-11-18（收支分類補上試算表預算項目、匯入改依分類名稱對照；幹部重設團員臨時密碼 `MemberResetPasswordTest`）；2026-11-16（登入閒置 8 小時逾時 `SessionTimeoutTest`）；2026-11-13（入團申請審核列表改依狀態排序（待審核→已核准→已拒絕）；新增「我的簽到記錄」頁 `PracticeMenuTest`；收款 QR Code 換圖刪舊檔、/media/ 需登入 `PaymentConfigTest`）；2026-11-12（團員撤銷請假、我的請假頁直接列近期排練 `LeaveCancelAndEntryTest`；帳號密碼信附登入網址 `TempPasswordEmailTest`）；2026-11-10（新增 Google 帳號登入與綁定 `GoogleLoginTest`、`<td>` 不可加 d-flex 的模板檢查）；2026-11-08（收支分類改為資料表，試算表匯入補場地、演出、幹部借款、先墊付）
 
 ---
 
@@ -90,7 +90,10 @@ python manage.py test --noinput
 
 ## 目前測試總覽
 
-共 **791 個測試**，分布在 8 個 app。
+共 **808 個測試**，分布在 8 個 app。
+
+> 2026-12-20 收支明細「刪除重複」：在 **PostgreSQL 16** 跑 finance 134 個全數通過。
+> 2026-12-20 團費收入防重複：在 **PostgreSQL 16** 跑全站 802 個，799 個通過；`AboutProfileSectionTest` 3 個在雲端暫時環境出現 `connection already closed`，修改前的程式碼一樣會出現，與本次無關。
 
 > 2026-12-04 補點名：以 **SQLite 暫時設定**跑全站 736 個全數通過；尚待在 PostgreSQL 上跑一次全站確認。
 
@@ -180,7 +183,7 @@ python manage.py test --noinput
 |-------|---------|
 | `BorrowStatusReportTest` | 存取控制、空狀態訊息、借出中財產顯示、已還財產不顯示、逾期標記（overdue flag）、未到期不標記、overdue_count 正確計算 |
 
-### `apps/finance/tests.py`（117 個）
+### `apps/finance/tests.py`（134 個）
 
 | Class | 測試內容 |
 |-------|---------|
@@ -188,6 +191,7 @@ python manage.py test --noinput
 | `StudentFeeTest` | 學生團費：`amount_for` 學生取學生團費、非學生取一般金額、期別沒訂學生團費時學生繳一般金額；期別表單學生團費選填（留空存 None、0 被擋）；幹部登記、團員申報、幹部確認三處金額快照都取 1,000（收支明細收入同步）；「我的團費」與申報頁顯示學生應繳金額；繳納狀況表頭列學生團費並標示學生 |
 | `FeeEditTierTest` | 登記／編輯團費選一般或學生團費：沒註記學生也能選 1,000（收入同步）、有註記學生也能選 4,500、改選級距收入金額跟著更新不重複、期別沒設學生團費選學生被擋、預設級距依學生註記或既有紀錄金額 |
 | `FeeIncomeBackfillTest` | 團費收入漏帳：後台存成已繳產生收入／改回未繳移除、後台單筆或批次刪除連帶刪收入；`sync_fee_income` 預設只列出不寫入、`--apply` 補登（金額、日期＝繳費日、團費分類、建立者）且重跑不重複、修正金額不一致、未繳／待確認不補、`--apply` 缺 `--operator` 或非幹部被拒 |
+| `FeeIncomeDuplicateTest` | 團費收入防重複（2026-12 回饋）：同一筆團費重複登記／改繳費日只更新原收入；重複送出（舊狀態、整筆 save 蓋掉連結）不建第二筆；收支明細已有同一人同一期、沒接到團費的收入 → 登記已繳或確認申報時接上沿用；別期的不誤接；收支明細新增不能選團費（選單不列、硬送被擋），既有團費收入仍可編輯、其他紀錄不能改成團費；`sync_fee_income` 列出可刪的重複收入 id 且不刪除、沒重複時明說、同名帳號提醒；收支明細清單標出重複（提示列、刪除重複按鈕只出現在多出來那筆）、幹部按「刪除重複」只刪多出來那筆且團費連結不變、團費連著的那筆／一般收支／團費還沒已繳的手動收入刪不掉、GET 不刪、一般團員不能用 |
 | `FeePeriodTest` | 團費期別主檔 CRUD：存取控制（團員無權限/幹部可看）、新增、同年份+期別重複被擋、金額 0 被擋、編輯、刪除限管理員（幹部擋下/管理員可刪）、已有繳費紀錄時 PROTECT 擋下 |
 | `FeeReportTest` | 團員自助申報（S2 現金 / S4 轉帳）：我的團費列期別/可申報、現金申報建 reported（記收款幹部、金額快照）、缺收款幹部被擋、轉帳申報記末五碼(無收款幹部)、末五碼非 5 位數字被擋、已申報/已繳不可重複、作廢後可重新申報、撤回自己的待確認、不可撤回已繳/他人 |
 | `PaymentConfigTest` | 轉帳收款設定（S4）：存取控制（團員無權限/幹部可看）、儲存結構化欄位（代號/名稱/戶名/帳號）到單例設定、帳號存檔自動去除 dash 與空白、上傳 QR Code 圖檔保存、換圖刪舊檔、/media/ 需登入才能讀 |
